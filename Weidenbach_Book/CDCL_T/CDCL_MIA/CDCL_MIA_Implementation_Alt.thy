@@ -2,6 +2,52 @@ theory CDCL_MIA_Implementation_Alt
   imports CDCL_MIA_Interp CDCL_T.DPLL_T_Implementation
 begin
 
+section \<open>Alternative Mia top-level\<close>
+text 
+\<open>
+  This file contains a second MIA top level development, that is, the definition of the \<T>_solver 
+  and the final procedure that calls the \<^term>\<open>mixed_cs_solver\<close>. Contrary to the full decision
+  procedure, it simply solves a list of arithmetic constraints and no booleans. I assume that we 
+  obtain a value of the \<^typ>\<open>'b mia_formula\<close> and perform the following pre-processing on it:  
+  
+    1. Equality removal: The \<^term>\<open>mixed_cs_solver\<close> only operates on the \<^typ>\<open>constraint\<close> type,
+       which is defined as follows: 
+        
+        datatype constraint = LT linear_poly rat
+          | GT linear_poly rat
+          | LEQ linear_poly rat
+          | GEQ linear_poly rat
+          | EQ linear_poly rat
+
+       The type does not support disequalities, meaning \<open>p \<noteq> r\<close> where p is a linear polynomial and
+       r is a rat. The \<^typ>\<open>'b mia_formula\<close> type allows to create formulas involving negated
+       equalities by constructing a \<open>Lit b c\<close> where b is \<^term>\<open>False\<close> and c is a \<^typ>\<open>constraint\<close>
+       using the \<^term>\<open>EQ\<close> constructor. Since the atoms are embedded directly into our literals in
+       this version, we need to map a (partial) trail to the list of its constraints, to feed that
+       resulting constraint list into the \<T>_solver. However, as the solver doesn't understand
+       disequalities, which is also apparent by \<^term>\<open>negate_ineq\<close>, I decided to remove them from
+       the formula in the very first preprocessing step. This turned out to be a big annoyance to
+       work with, as everything required proofs about the missing equalities. There are better
+       approaches to handle this than I did in retrospect (e.g. splitting on demand), 
+       but for now I will leave this experiment as it is.
+
+    2. Tightening: After the removal of equalities, we tighten the formula. This is done as in
+       \<^term>\<open>decide_mia_formula\<close>. It performs \<^term>\<open>tighten_lit\<close> on the literals in the formula,
+       leaves the booleans identical and rebuilds conjunctions / disjunctions with the addition
+       of potentially simplifying them due to trivial \<^term>\<open>mf_false\<close> and \<^term>\<open>mf_true\<close> that were
+       identified. The \<^term>\<open>tighten_lit\<close> definition pushes negation into the constraints, except
+       for (dis)equalities, identifies simplifications in (dis)equalities and performs rounding on
+       non (dis)equality integral constraints. The parts performed on equalities do not matter here
+       as they are already removed in step 1.
+                    
+    3. CNF conversion: As usual, this is the main input to our decision procedure and the
+       conversion is the same, along with its same problems as in \<^file>\<open>CDCL_MIA_Implementation.thy\<close>
+\<close>
+
+subsection \<open>Preprocessing\<close>
+text \<open>Here the three mentioned steps happen, with a lot of lemmas to reason about missing equalities\<close>
+
+subsubsection \<open>1. Equality removal\<close>
 fun translate_equality :: \<open>bool \<Rightarrow> linear_poly \<Rightarrow> rat \<Rightarrow> 'b mia_formula\<close> where
   \<open>translate_equality True p r = Conj [(Lit True (GEQ p r)), (Lit True (LEQ p r))]\<close> |
   \<open>translate_equality False p r = Disj [(Lit False (GEQ p r)), (Lit False (LEQ p r))]\<close>
@@ -93,6 +139,83 @@ next
   then show ?case by auto
 qed
 
+lemma negate_ineq_no_EQ: \<open>\<not> (is_EQ_c c) \<Longrightarrow> \<not> (is_EQ_c (negate_ineq c))\<close>
+  by (cases c) auto
+
+lemma negate_ineq_correct: \<open>\<not> (is_EQ_c c) \<Longrightarrow> \<not> (v \<Turnstile>\<^sub>c c) \<longleftrightarrow> (v \<Turnstile>\<^sub>c (negate_ineq c))\<close>
+  by (cases c) auto
+
+lemma negate_ineq_idem: \<open>negate_ineq (negate_ineq c) = c\<close>
+   by (cases c) auto
+
+lemma is_EQ_c_not_is_no_EQ_lit: \<open>\<not>is_EQ_c c \<Longrightarrow> no_EQ (Lit b c)\<close>
+  by (cases c) auto
+
+lemma round_ineq_no_EQ: \<open>\<not>is_EQ_c c \<Longrightarrow> \<not>is_EQ_c (round_ineq c)\<close>
+  by (cases c) auto
+
+lemma false_no_EQ: \<open>no_EQ mf_false\<close>
+  by (auto simp: mf_false_def)
+
+lemma true_no_EQ: \<open>no_EQ mf_true\<close>
+  by (auto simp: mf_true_def)
+
+lemma tighten_lit_no_EQ: \<open>no_EQ (Lit b c) \<Longrightarrow> no_EQ (tighten_mf I (Lit b c))\<close>
+  by (cases c) (auto simp: Let_def tighten_lit_def split: if_splits)
+
+subsubsection \<open>2. Tightening\<close>
+
+lemma no_EQ_disj_arg:
+  assumes \<open>no_EQ F\<close>
+  shows \<open>\<forall>G \<in> set (disj_arg F). no_EQ G\<close>
+  using assms by (cases F) auto
+
+lemma no_EQ_conj_arg:
+  assumes \<open>no_EQ F\<close>
+  shows \<open>\<forall>G \<in> set (conj_arg F). no_EQ G\<close>
+  using assms by (cases F) auto
+
+lemma no_EQ_concat_disj:
+  assumes \<open>\<forall>F\<in>set FS. no_EQ F\<close>
+  shows \<open>\<forall>G \<in> set (concat (map disj_arg FS)). no_EQ G\<close>
+  using assms no_EQ_disj_arg by auto
+
+lemma no_EQ_concat_conj:
+  assumes \<open>\<forall>F\<in>set FS. no_EQ F\<close>
+  shows \<open>\<forall>G \<in> set (concat (map conj_arg FS)). no_EQ G\<close>
+  using assms no_EQ_conj_arg by auto
+
+lemma no_EQ_mk_disj:
+  assumes \<open>\<forall>F\<in>set FS. no_EQ F\<close>
+  shows \<open>no_EQ (mk_disj FS)\<close>
+  using assms
+  by (metis mk_disj_cases no_EQ.simps(4) no_EQ_concat_disj true_no_EQ) 
+
+lemma no_EQ_mk_conj:
+  assumes \<open>\<forall>F\<in>set FS. no_EQ F\<close>
+  shows \<open>no_EQ (mk_conj FS)\<close>
+  using assms
+  by (metis false_no_EQ mk_conj_cases no_EQ.simps(3) no_EQ_concat_conj)
+
+lemma tighten_mf_no_EQ: \<open>no_EQ F \<Longrightarrow> no_EQ (tighten_mf I F)\<close>
+proof (induction F)
+  case (Conj x)
+  then show ?case
+    by (simp add: no_EQ_mk_conj) 
+next
+  case (Disj x)
+  then show ?case 
+    by (simp add: no_EQ_mk_disj) 
+next
+  case (Lit x1a x2a)
+  then show ?case
+    using tighten_lit_no_EQ by auto 
+next
+  case (BVar x1a x2a)
+  then show ?case by auto
+qed
+
+subsubsection \<open>3. CNF conversion\<close>
 definition cnf_disj :: \<open>'a list list \<Rightarrow> 'a list list \<Rightarrow> 'a list list\<close> where
   \<open>cnf_disj F1 F2 = [C1 @ C2. C1 \<leftarrow> F1, C2 \<leftarrow> F2]\<close>
 
@@ -139,6 +262,33 @@ definition cnf :: \<open>'b mia_formula \<Rightarrow> 'b mia_atom clauses\<close
 lemma cnf_correct: \<open>sat_mf_struct v \<beta> F \<longleftrightarrow> (\<forall>C \<in># cnf F. \<exists>L \<in># C. holds_lit v \<beta> L)\<close>
   by (auto simp: cnf_def to_cnf_correct holds_cnf_def)
 
+definition clauses_no_EQ :: \<open>'b mia_atom literal list list \<Rightarrow> bool\<close> where
+  \<open>clauses_no_EQ CS \<longleftrightarrow> (\<forall>C \<in> set CS. \<forall>L \<in> set C. \<not> is_EQ_lit L)\<close>
+
+lemma cnf_disj_no_EQ:
+  \<open>clauses_no_EQ A \<Longrightarrow> clauses_no_EQ B \<Longrightarrow> clauses_no_EQ (cnf_disj A B)\<close>
+  by (auto simp: clauses_no_EQ_def cnf_disj_def)
+
+lemma foldr_no_EQ_disj:
+  \<open>\<forall>CS \<in> set CSS. clauses_no_EQ CS \<Longrightarrow> clauses_no_EQ (foldr cnf_disj CSS [[]])\<close>
+  by (induction CSS) (auto simp: cnf_disj_no_EQ, simp add: clauses_no_EQ_def)
+
+lemma to_cnf_no_EQ: \<open>no_EQ F \<Longrightarrow> clauses_no_EQ (to_cnf F)\<close>
+proof (induction F)
+  case (Conj x)
+  then show ?case by (auto simp: clauses_no_EQ_def cnf_disj_no_EQ)
+next
+  case (Disj x)
+  then show ?case by (auto simp: foldr_no_EQ_disj)
+next
+  case (Lit x1a x2a)
+  then show ?case by (auto simp: clauses_no_EQ_def is_EQ_lit_def is_EQ_atom_def)
+next
+  case (BVar x1a x2a)
+  then show ?case by (auto simp: clauses_no_EQ_def is_EQ_lit_def is_EQ_atom_def)
+qed 
+
+subsubsection \<open>Literals on trail to constraints\<close>
 fun constraint_list_of :: \<open>'b mia_atom literal list \<Rightarrow> constraint list\<close> where
   \<open>constraint_list_of [] = []\<close> |
   \<open>constraint_list_of (L#Ms) = (case L of 
@@ -146,15 +296,6 @@ fun constraint_list_of :: \<open>'b mia_atom literal list \<Rightarrow> constrai
       Neg (BoolAtom _) \<Rightarrow> constraint_list_of Ms |
       Pos (ArithAtom c) \<Rightarrow> (if is_EQ_c c then constraint_list_of Ms else c # constraint_list_of Ms) |
       Neg (ArithAtom c) \<Rightarrow> (if is_EQ_c c then constraint_list_of Ms else negate_ineq c # constraint_list_of Ms))\<close>
-
-lemma negate_ineq_no_EQ: \<open>\<not> (is_EQ_c c) \<Longrightarrow> \<not> (is_EQ_c (negate_ineq c))\<close>
-  by (cases c) auto
-
-lemma negate_ineq_correct: \<open>\<not> (is_EQ_c c) \<Longrightarrow> \<not> (v \<Turnstile>\<^sub>c c) \<longleftrightarrow> (v \<Turnstile>\<^sub>c (negate_ineq c))\<close>
-  by (cases c) auto
-
-lemma negate_ineq_idem: \<open>negate_ineq (negate_ineq c) = c\<close>
-   by (cases c) auto
 
 lemma constraint_list_of_no_EQ: \<open>\<forall> c \<in> set (constraint_list_of Ms). \<not> (is_EQ_c c)\<close>
 proof (induction Ms)
@@ -257,96 +398,7 @@ next
   qed
 qed
 
-lemma is_EQ_c_not_is_no_EQ_lit: \<open>\<not>is_EQ_c c \<Longrightarrow> no_EQ (Lit b c)\<close>
-  by (cases c) auto
-
-lemma round_ineq_no_EQ: \<open>\<not>is_EQ_c c \<Longrightarrow> \<not>is_EQ_c (round_ineq c)\<close>
-  by (cases c) auto
-
-lemma false_no_EQ: \<open>no_EQ mf_false\<close>
-  by (auto simp: mf_false_def)
-
-lemma true_no_EQ: \<open>no_EQ mf_true\<close>
-  by (auto simp: mf_true_def)
-
-lemma tighten_lit_no_EQ: \<open>no_EQ (Lit b c) \<Longrightarrow> no_EQ (tighten_mf I (Lit b c))\<close>
-  by (cases c) (auto simp: Let_def tighten_lit_def split: if_splits)
-
-lemma no_EQ_disj_arg:
-  assumes \<open>no_EQ F\<close>
-  shows \<open>\<forall>G \<in> set (disj_arg F). no_EQ G\<close>
-  using assms by (cases F) auto
-
-lemma no_EQ_conj_arg:
-  assumes \<open>no_EQ F\<close>
-  shows \<open>\<forall>G \<in> set (conj_arg F). no_EQ G\<close>
-  using assms by (cases F) auto
-
-lemma no_EQ_concat_disj:
-  assumes \<open>\<forall>F\<in>set FS. no_EQ F\<close>
-  shows \<open>\<forall>G \<in> set (concat (map disj_arg FS)). no_EQ G\<close>
-  using assms no_EQ_disj_arg by auto
-
-lemma no_EQ_concat_conj:
-  assumes \<open>\<forall>F\<in>set FS. no_EQ F\<close>
-  shows \<open>\<forall>G \<in> set (concat (map conj_arg FS)). no_EQ G\<close>
-  using assms no_EQ_conj_arg by auto
-
-lemma no_EQ_mk_disj:
-  assumes \<open>\<forall>F\<in>set FS. no_EQ F\<close>
-  shows \<open>no_EQ (mk_disj FS)\<close>
-  using assms
-  by (metis mk_disj_cases no_EQ.simps(4) no_EQ_concat_disj true_no_EQ) 
-
-lemma no_EQ_mk_conj:
-  assumes \<open>\<forall>F\<in>set FS. no_EQ F\<close>
-  shows \<open>no_EQ (mk_conj FS)\<close>
-  using assms
-  by (metis false_no_EQ mk_conj_cases no_EQ.simps(3) no_EQ_concat_conj)
-
-lemma tighten_mf_no_EQ: \<open>no_EQ F \<Longrightarrow> no_EQ (tighten_mf I F)\<close>
-proof (induction F)
-  case (Conj x)
-  then show ?case
-    by (simp add: no_EQ_mk_conj) 
-next
-  case (Disj x)
-  then show ?case 
-    by (simp add: no_EQ_mk_disj) 
-next
-  case (Lit x1a x2a)
-  then show ?case
-    using tighten_lit_no_EQ by auto 
-next
-  case (BVar x1a x2a)
-  then show ?case by auto
-qed
-
-definition clauses_no_EQ :: \<open>'b mia_atom literal list list \<Rightarrow> bool\<close> where
-  \<open>clauses_no_EQ CS \<longleftrightarrow> (\<forall>C \<in> set CS. \<forall>L \<in> set C. \<not> is_EQ_lit L)\<close>
-
-lemma cnf_disj_no_EQ:
-  \<open>clauses_no_EQ A \<Longrightarrow> clauses_no_EQ B \<Longrightarrow> clauses_no_EQ (cnf_disj A B)\<close>
-  by (auto simp: clauses_no_EQ_def cnf_disj_def)
-
-lemma foldr_no_EQ_disj:
-  \<open>\<forall>CS \<in> set CSS. clauses_no_EQ CS \<Longrightarrow> clauses_no_EQ (foldr cnf_disj CSS [[]])\<close>
-  by (induction CSS) (auto simp: cnf_disj_no_EQ, simp add: clauses_no_EQ_def)
-
-lemma to_cnf_no_EQ: \<open>no_EQ F \<Longrightarrow> clauses_no_EQ (to_cnf F)\<close>
-proof (induction F)
-  case (Conj x)
-  then show ?case by (auto simp: clauses_no_EQ_def cnf_disj_no_EQ)
-next
-  case (Disj x)
-  then show ?case by (auto simp: foldr_no_EQ_disj)
-next
-  case (Lit x1a x2a)
-  then show ?case by (auto simp: clauses_no_EQ_def is_EQ_lit_def is_EQ_atom_def)
-next
-  case (BVar x1a x2a)
-  then show ?case by (auto simp: clauses_no_EQ_def is_EQ_lit_def is_EQ_atom_def)
-qed 
+subsubsection \<open>Combined preprocessing\<close>
 
 definition preprocess_formula :: \<open>var set \<Rightarrow> 'b mia_formula \<Rightarrow> 'b mia_atom literal list list\<close> where
   \<open>preprocess_formula I F = to_cnf (tighten_mf I (remove_equalities F))\<close>
@@ -364,10 +416,10 @@ lemma preprocess_formula_no_EQ_atom:
   using assms preprocess_formula_no_EQ
   by (fastforce simp: atms_of_ms_def atms_of_def is_EQ_lit_def)
 
-(*MIA_Formula.sat_tighten_mf: \<forall>x\<in>?I. ?v x \<in> \<int> \<Longrightarrow> sat_mf_struct ?v ?\<beta> (tighten_mf ?I ?f) = sat_mf_struct ?v ?\<beta> ?f*)
 lemma preprocess_formula_correct: \<open>(\<forall>x \<in> I. v x \<in> \<int>) \<Longrightarrow> sat_mf_struct v \<beta> F \<longleftrightarrow> holds_cnf v \<beta> (preprocess_formula I F)\<close>
   by (metis preprocess_formula_def remove_equalities_correct sat_tighten_mf to_cnf_correct)
 
+subsection \<open>The \<T>_solver\<close>
 definition mia_\<T>_solver :: \<open>'c :: lira_solver_config \<Rightarrow> int_vars \<Rightarrow> var mia_atom literal list \<Rightarrow> bool\<close> where
   \<open>mia_\<T>_solver c Is = (\<lambda>Ms. \<not> Option.is_none (mixed_cs_solver c (constraint_list_of Ms) Is))\<close>
 
@@ -571,6 +623,7 @@ proof -
   qed
 qed
 
+subsection \<open>Code gen test\<close>
 (*Code gen test*)
 derive (eq) ceq literal
 derive (no) ccompare literal
@@ -584,9 +637,8 @@ derive (eq) ceq annotated_lit
 derive (no) ccompare annotated_lit
 derive (dlist) set_impl annotated_lit
 
-definition dpll_mia_default ::
-  \<open>nat list \<Rightarrow> nat mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
-  \<open>dpll_mia_default = dpll_mia Preprocess_Eqs\<close>
+definition dpll_mia_export :: \<open>eq_preprocess \<Rightarrow> nat list \<Rightarrow> nat mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
+  \<open>dpll_mia_export = dpll_mia\<close>
 
 definition rat_of_integers :: \<open>integer \<Rightarrow> integer \<Rightarrow> rat\<close> where
   \<open>rat_of_integers a b = of_int (int_of_integer a) / of_int (int_of_integer b)\<close>
@@ -595,11 +647,10 @@ definition integers_of_rat :: \<open>rat \<Rightarrow> integer \<times> integer\
   \<open>integers_of_rat r = (case quotient_of r of (a, b) \<Rightarrow> (integer_of_int a, integer_of_int b))\<close>
 
 export_code
-  dpll_mia_default dpll_mia Preprocess_Eqs No_Preprocess
+  dpll_mia_export Preprocess_Eqs No_Preprocess
   Conj Disj Lit BVar
   LT GT LEQ GEQ EQ
-  lp_of_list lp_monom
-  nat_of_integer integer_of_nat rat_of_integers integers_of_rat
+  lp_of_list nat_of_integer rat_of_integers integers_of_rat
   in Haskell module_name MIA_Solver_Alt
 
 

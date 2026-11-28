@@ -57,12 +57,23 @@ text
 context theory_problem
 begin
 
+text 
+\<open>
+  There are two assumptions I added for the solver correctness. Both of them stem from the current
+  way my locale theory symbols interact with the mixed_cs_solver. I require:
+
+    \<triangleright> consistent_interp, as boolean conflicts are ignored for the mixed_solver, because we only
+      pass it constraints, causing issues with the theory check notion
+    \<triangleright> The atoms to come from our clause set, as we want to reason about the absence of
+      equalities on the trail based on the absence of equalities in the clause set
+  The reasons and issues might change and be fixed over time, this is simply the current state I have.
+\<close>
 definition \<T>_solver_correct :: \<open>('v literal list \<Rightarrow> bool) \<Rightarrow> 'p \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
   \<open>\<T>_solver_correct \<T>_solver P N \<longleftrightarrow>
      (\<forall>Ms. consistent_interp (set Ms) \<longrightarrow> atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N)) \<longrightarrow>
            (\<T>_solver Ms \<longleftrightarrow> set Ms \<Turnstile>\<^sub>\<T> P))\<close>
 
-txt \<open>I found out that writing own introduction and destruction lemmas can come in handy at times\<close>
+text \<open>I found out that writing own introduction and destruction lemmas can come in handy at times\<close>
 lemma \<T>_solver_correctI:
   assumes \<open>\<And>Ms. consistent_interp (set Ms) \<Longrightarrow> atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N)) \<Longrightarrow>
              \<T>_solver Ms \<longleftrightarrow> set Ms \<Turnstile>\<^sub>\<T> P\<close>
