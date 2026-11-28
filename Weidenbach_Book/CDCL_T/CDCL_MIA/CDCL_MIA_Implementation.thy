@@ -2,22 +2,48 @@ theory CDCL_MIA_Implementation
   imports CDCL_MIA_Interp CDCL_T.DPLL_T_Implementation
 begin
 
-section \<open>Mia top-level\<close>
-text 
-\<open>
-  This file contains the MIA top level, that is, the definition of the \<T>_solver and the final
-  procedure that calls the \<^term>\<open>DPLL_T_partial\<close> (tail) recursion. I assume that we obtain a
-  value of the \<^typ>\<open>'b mia_formula\<close> and perform the following pre-processing on it:  
-  
-    \<triangleright> (F :: 'b mia_formula) --> [to_cnf] --> (N :: 'b mia_atom literal list list)
+term \<open>bvars_mf\<close>
+fun bvars_mf_max :: \<open>nat mia_formula \<Rightarrow> nat\<close> where
+  \<open>bvars_mf_max (Lit b c) = 0\<close> |
+  \<open>bvars_mf_max (BVar b n) = n\<close> |
+  \<open>bvars_mf_max (Conj FS) = fold (max) (map bvars_mf_max FS) 0\<close> |
+  \<open>bvars_mf_max (Disj FS) = fold (max) (map bvars_mf_max FS) 0\<close>
 
-  The cnf conversion is exponential and extremely simple as it merely serves as a means to
-  get the code to run and test it out. The plan is to later exchange it with better preprocessing
-  and a tseitin transformation.
-\<close>
+lemma \<open>b \<in> bvars_mf F \<Longrightarrow> b \<le> bvars_mf_max F\<close>
+proof (induction F)
+  case (Conj x)
+  then show ?case sorry
+next
+  case (Disj x)
+  then show ?case sorry
+next
+  case (Lit x1a x2a)
+  then show ?case by auto
+next
+  case (BVar x1a x2a)
+  then show ?case by auto
+qed
 
-subsection \<open>CNF conversion\<close>
-text \<open>For the CNF we simply multiply out / distribute, which leads to an exponential blowup\<close>
+definition emit_conj :: \<open>nat mia_atom literal \<Rightarrow> nat mia_atom literal list \<Rightarrow> (nat mia_atom literal list list)\<close> where
+  \<open>emit_conj L Ls = (L # (map uminus Ls)) # [[L', -L]. L' \<leftarrow> Ls]\<close>
+
+definition emit_disj :: \<open>nat mia_atom literal \<Rightarrow> nat mia_atom literal list \<Rightarrow> (nat mia_atom literal list list)\<close> where
+  \<open>emit_disj L Ls = (-L # Ls) # [[L', -L]. L' \<leftarrow> Ls]\<close>
+
+fun tseitin :: \<open>nat \<Rightarrow> nat mia_formula \<Rightarrow> nat \<times> (nat mia_atom literal) \<times> (nat mia_atom literal list list)\<close> and 
+     helper :: \<open>nat \<Rightarrow> nat mia_formula list \<Rightarrow> nat \<times> (nat mia_atom literal list) \<times> (nat mia_atom literal list list)\<close>
+where
+  \<open>tseitin n (Lit b c) = (n, lit_of_arith_atom b c, [])\<close> |
+  \<open>tseitin n (BVar b x) = (n, lit_of_bool_atom b x, [])\<close> |
+  \<open>tseitin n (Conj FS) = (let (m, lits, clss) = helper n FS in undefined)\<close> |
+  \<open>tseitin n (Disj FS) = (let (m, lits, clss) = helper n FS in undefined)\<close> |
+
+  \<open>helper n [] = (n, [], [])\<close> | 
+  \<open>helper n (x#xs) = (let (m, lit, cls) = tseitin n x in (let (m', lits, clss) = helper m xs in (m', lit#lits, cls@clss)))\<close>
+
+
+
+(*
 definition cnf_disj :: \<open>'a list list \<Rightarrow> 'a list list \<Rightarrow> 'a list list\<close> where
   \<open>cnf_disj F1 F2 = [C1 @ C2. C1 \<leftarrow> F1, C2 \<leftarrow> F2]\<close>
 
@@ -33,7 +59,7 @@ definition holds_cnf :: \<open>(nat \<Rightarrow> real) \<Rightarrow> ('a \<Righ
 lemma cnf_disj_sem: \<open>(holds_cnf v \<beta> (cnf_disj F1 F2)) \<longleftrightarrow> ((holds_cnf v \<beta> F1) \<or> (holds_cnf v \<beta> F2))\<close>
    by (auto simp: holds_cnf_def cnf_disj_def; fastforce)
 
-lemma cnf_foldr: \<open>(holds_cnf v \<beta> (foldr cnf_disj FS [[]])) \<longleftrightarrow> (\<exists>F\<in>set FS. holds_cnf v \<beta> F)\<close>
+lemma cnf_foldr: \<open>(holds_cnf v \<beta> (foldr cnf_disj FS [[]])) \<longleftrightarrow> (\<exists>f\<in>set FS. holds_cnf v \<beta> f)\<close>
 proof (induction FS)
   case Nil
   then show ?case by (auto simp: holds_cnf_def)
@@ -74,22 +100,10 @@ next
     by (simp add: lit_to_mf_correct) 
 qed
 
-subsection \<open>The \<T>_solver\<close>
-text 
-\<open>
-  Note that in this file, we use the full \<^term>\<open>decide_mia_formula\<close> decision procedure. While this
-  seems a bit circular, it simplifies the proofs a lot, as seen by the development in 
-  \<^file>\<open>CDCL_MIA_Implementation_Alt.thy\<close> as it already handles disequality splitting and performs
-  its own preprocessing on the constraints. For now, I will stick to this choice, simply because
-  it is easier to experiment with and to work with. Note that despite using the full decision
-  procedure, we are not feeding it arbitrary MIA formulas but merely a fragment of them, that is,
-  conjunctions. Hence the behavior of the calls are specialized, and we do not have a DNF traversal
-  and cube checking behavior, like it would perform on an arbitrary formula.
-\<close>
 definition mia_\<T>_solver :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_atom literal list \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
   \<open>mia_\<T>_solver c Is = (\<lambda>Ms. decide_mia_formula c Is (Conj (map lit_to_mf Ms)))\<close>
 
-text \<open>For the full procedure we have a direct equivalence between abstract and concrete\<close>
+thm decide_mia_formula_unsat
 lemma mia_solver_iff:
   \<open>(\<not> Option.is_none (mia_\<T>_solver c Is Ms)) \<longleftrightarrow> theory_check_mia (set Ms) (set Is)\<close>
 proof
@@ -132,18 +146,13 @@ proof (intro theory_problem.\<T>_solver_correctI[OF theory_mia.theory_problem_ax
     using mia_solver_iff by auto
 qed
 
-subsection \<open>The main procedure\<close>
-text 
-\<open>
-  Below is a simple function that compute the models and the respective mirrored
-  correctness theorems of the full MIA decision procedure.
-\<close>
 definition dpll_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
   \<open>dpll_mia c Is F = (let N = to_cnf F;
       (M, _) = DPLL_T_partial (\<lambda>Ms. \<not> Option.is_none (mia_\<T>_solver c Is Ms)) ([], N);
       Ms = map lit_of M
     in if \<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms then mia_\<T>_solver c Is Ms else None)\<close>
 
+thm decide_mia_formula_sat
 theorem dpll_mia_formula_sat: 
   assumes "dpll_mia c Is F = Some (v, \<beta>)"
   shows "sat_mf (of_rat_val v) Is \<beta> F"
@@ -170,6 +179,8 @@ proof -
     using N_def all sat satconjmf by (metis holds_cnf_def sat_mf_def to_cnf_correct) 
 qed
 
+thm disjE
+thm decide_mia_formula_unsat
 theorem decide_mia_formula_unsat: 
   assumes "dpll_mia c Is F = None"
   shows "\<nexists> v \<beta>. sat_mf v Is \<beta> F"
@@ -219,7 +230,6 @@ proof
   qed
 qed
 
-subsection \<open>Code gen test\<close>
 (*Code gen test*)
 derive (eq) ceq literal
 derive (no) ccompare literal
@@ -233,8 +243,9 @@ derive (eq) ceq annotated_lit
 derive (no) ccompare annotated_lit
 derive (dlist) set_impl annotated_lit
 
-definition dpll_mia_export :: \<open>eq_preprocess \<Rightarrow> nat list \<Rightarrow> nat mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
-  \<open>dpll_mia_export = dpll_mia\<close>
+definition dpll_mia_default ::
+  \<open>nat list \<Rightarrow> nat mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
+  \<open>dpll_mia_default = dpll_mia Preprocess_Eqs\<close>
 
 definition rat_of_integers :: \<open>integer \<Rightarrow> integer \<Rightarrow> rat\<close> where
   \<open>rat_of_integers a b = of_int (int_of_integer a) / of_int (int_of_integer b)\<close>
@@ -243,15 +254,16 @@ definition integers_of_rat :: \<open>rat \<Rightarrow> integer \<times> integer\
   \<open>integers_of_rat r = (case quotient_of r of (a, b) \<Rightarrow> (integer_of_int a, integer_of_int b))\<close>
 
 export_code
-  dpll_mia_export Preprocess_Eqs No_Preprocess
+  dpll_mia_default dpll_mia Preprocess_Eqs No_Preprocess
   Conj Disj Lit BVar
   LT GT LEQ GEQ EQ
-  lp_of_list nat_of_integer rat_of_integers integers_of_rat
+  lp_of_list lp_monom
+  nat_of_integer integer_of_nat rat_of_integers integers_of_rat
   in Haskell module_name MIA_Solver
 
 definition F1 :: \<open>var mia_formula\<close> where
   \<open>F1 = Conj [(BVar True 0), Disj [(BVar False 0), (Lit True (GT (lp_monom 1 0) 5))]]\<close>
 
 value \<open>map_option (\<lambda>(v, \<beta>). (v 0, \<beta> 0)) (dpll_mia Preprocess_Eqs [0] F1)\<close>
-
+*)
 end
