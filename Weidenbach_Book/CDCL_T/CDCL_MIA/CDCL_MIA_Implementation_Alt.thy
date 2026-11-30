@@ -48,29 +48,41 @@ subsection \<open>Preprocessing\<close>
 text \<open>Here the three mentioned steps happen, with a lot of lemmas to reason about missing equalities\<close>
 
 subsubsection \<open>1. Equality removal\<close>
-fun translate_equality :: \<open>bool \<Rightarrow> linear_poly \<Rightarrow> rat \<Rightarrow> 'b mia_formula\<close> where
-  \<open>translate_equality True p r = Conj [(Lit True (GEQ p r)), (Lit True (LEQ p r))]\<close> |
+definition translate_equality :: \<open>bool \<Rightarrow> linear_poly \<Rightarrow> rat \<Rightarrow> 'b mia_formula\<close> where
+  \<open>translate_equality b p r = (case b of True \<Rightarrow> Conj [(Lit True (GEQ p r)), (Lit True (LEQ p r))] | 
+                                         False \<Rightarrow> Disj [(Lit False (GEQ p r)), (Lit False (LEQ p r))])\<close>
+
+lemma translate_equality_simps[simp]:
+  \<open>translate_equality True p r = Conj [(Lit True (GEQ p r)), (Lit True (LEQ p r))]\<close>
   \<open>translate_equality False p r = Disj [(Lit False (GEQ p r)), (Lit False (LEQ p r))]\<close>
+  by (auto simp: translate_equality_def)
 
 lemma translate_equality_correct: \<open>sat_mf_struct v \<beta> (Lit b (EQ p r)) \<longleftrightarrow> sat_mf_struct v \<beta> (translate_equality b p r)\<close>
-proof (cases \<open>b\<close>)
-  case True
-  then show ?thesis by auto 
-next
-  case False
-  then show ?thesis by auto
-qed
+  by (cases b; auto)
+                            
+definition is_EQ_c :: \<open>constraint \<Rightarrow> bool\<close> where
+  \<open>is_EQ_c = (\<lambda>c. case c of (EQ p r) \<Rightarrow> True | _ \<Rightarrow> False)\<close>
 
-fun is_EQ_c :: \<open>constraint \<Rightarrow> bool\<close> where
-  \<open>is_EQ_c (EQ p r) = True\<close> |
-  \<open>is_EQ_c _ = False\<close>
+lemma is_EQ_c_simps[simp]:
+  \<open>is_EQ_c (LT p r) = False\<close>
+  \<open>is_EQ_c (GT p r) = False\<close>
+  \<open>is_EQ_c (LEQ p r) = False\<close>
+  \<open>is_EQ_c (GEQ p r) = False\<close>
+  \<open>is_EQ_c (EQ p r) = True\<close>
+  by (auto simp: is_EQ_c_def)
 
 lemma is_EQ_c_EQ: \<open>is_EQ_c c \<Longrightarrow> (\<exists>p r. c = (EQ p r))\<close>
   by (cases c) auto
 
-fun is_EQ_mf :: \<open>'b mia_formula \<Rightarrow> bool\<close> where
-  \<open>is_EQ_mf (Lit b c) = is_EQ_c c\<close> |
-  \<open>is_EQ_mf _ = False\<close>
+definition is_EQ_mf :: \<open>'b mia_formula \<Rightarrow> bool\<close> where
+  \<open>is_EQ_mf F = (case F of (Lit b c) \<Rightarrow> is_EQ_c c | _ \<Rightarrow> False)\<close>
+
+lemma is_EQ_mf_simps[simp]:
+  \<open>is_EQ_mf (Lit b c) = is_EQ_c c\<close>
+  \<open>is_EQ_mf (BVar b x) = False\<close>
+  \<open>is_EQ_mf (Conj FS) = False\<close>
+  \<open>is_EQ_mf (Disj FS) = False\<close>
+  by (auto simp: is_EQ_mf_def)
 
 lemma is_EQ_is_arith_atom_EQ: \<open>is_EQ_mf F \<Longrightarrow> \<exists>b p r. F = (Lit b (EQ p r))\<close>
   by (cases F; auto simp: is_EQ_c_EQ)
@@ -87,8 +99,20 @@ lemma not_is_EQ_Lit_not_EQ_atom: \<open>\<not> (is_EQ_lit L) \<Longrightarrow> \
 definition is_Arith_atom :: \<open>'b mia_atom \<Rightarrow> bool\<close> where
   \<open>is_Arith_atom a = (\<exists>c. a = (ArithAtom c))\<close>
 
+lemma is_Arith_atom_simps[simp]:
+  \<open>is_Arith_atom (BoolAtom b) = False\<close>
+  \<open>is_Arith_atom (ArithAtom c) = True\<close>
+  by (auto simp: is_Arith_atom_def)
+
 definition is_Arith_lit :: \<open>'b mia_atom literal \<Rightarrow> bool\<close> where
   \<open>is_Arith_lit L = (is_Arith_atom (atm_of L))\<close>
+
+lemma is_Arith_lit_simps[simp]:
+  \<open>is_Arith_lit (Pos (ArithAtom a)) = True\<close>
+  \<open>is_Arith_lit (Neg (ArithAtom a)) = True\<close>
+  \<open>is_Arith_lit (Pos (BoolAtom a)) = False\<close>
+  \<open>is_Arith_lit (Neg (BoolAtom a)) = False\<close>
+  by (auto simp: is_Arith_lit_def)
 
 lemma is_Arith_lit_disj: \<open>is_Arith_lit L \<Longrightarrow> \<exists>c. ((L = Pos (ArithAtom c)) \<or> (L = Neg (ArithAtom c)))\<close>
   by (cases L) (auto simp: is_Arith_lit_def is_Arith_atom_def) 
@@ -99,30 +123,19 @@ fun no_EQ :: \<open>'b mia_formula \<Rightarrow> bool\<close> where
   \<open>no_EQ (Conj FS) = (\<forall>F \<in> set FS. no_EQ F)\<close> | 
   \<open>no_EQ (Disj FS) = (\<forall>F \<in> set FS. no_EQ F)\<close>
 
+lemma translate_equality_no_EQ: \<open>no_EQ (translate_equality b p r)\<close>
+  by (cases b; auto)
+
 fun remove_equalities :: \<open>'b mia_formula \<Rightarrow> 'b mia_formula\<close> where
   \<open>remove_equalities (Lit b c)  = (case c of (EQ p r) \<Rightarrow> translate_equality b p r | _ \<Rightarrow> (Lit b c))\<close>  |
   \<open>remove_equalities (BVar b x) = (BVar b x)\<close> |
   \<open>remove_equalities (Conj FS)  = Conj (map remove_equalities FS)\<close>  |
   \<open>remove_equalities (Disj FS)  = Disj (map remove_equalities FS)\<close>
 
-lemma translate_equality_no_EQ: \<open>no_EQ (translate_equality b p r)\<close>
-  by (cases b) auto
-
 lemma remove_equalities_no_EQ: \<open>no_EQ (remove_equalities F)\<close>
-proof (induction F)
-  case (Conj x)
-  then show ?case by auto
-next
-  case (Disj x)
-  then show ?case by auto
-next
-  case (Lit x1a x2a)
-  then show ?case by (cases x2a; auto simp: translate_equality_no_EQ)
-next
-  case (BVar x1a x2a)
-  then show ?case by auto
-qed
+  by (induction F; auto simp: translate_equality_no_EQ split: constraint.splits)
 
+(*TODO: Continue simps here*)
 lemma remove_equalities_correct: \<open>sat_mf_struct v \<beta> F \<longleftrightarrow> sat_mf_struct v \<beta> (remove_equalities F)\<close>
 proof (induction F)
   case (Conj x)

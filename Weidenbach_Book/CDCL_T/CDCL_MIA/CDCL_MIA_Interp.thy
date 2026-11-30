@@ -28,39 +28,6 @@ text \<open>This is our \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s N\<close>. A cl
 definition theory_entails_clauses_mia :: \<open>mia_problem \<Rightarrow> 'b mia_atom clauses \<Rightarrow> bool\<close> where
   \<open>theory_entails_clauses_mia P N = (\<forall>v \<beta>. (wf_integral v P) \<longrightarrow> (\<forall>C \<in># N. \<exists>L \<in># C. holds_lit v \<beta> L))\<close>
 
-(* Lemma was needed for old locale assumption
-lemma theory_implies_prop: 
-  assumes cons: \<open>consistent_interp I\<close> 
-      and atms: \<open>atm_of ` I = atms_of_mm N\<close> 
-      and tent: \<open>theory_entails_clauses_mia P N\<close> 
-     and check: \<open>theory_check_mia I P\<close> 
-   shows \<open>I \<Turnstile>sm N\<close>
-proof
-  obtain v \<beta> where integral: \<open>(wf_integral v P)\<close> and holds: \<open>(\<forall>L \<in> I. holds_lit v \<beta> L)\<close>
-    using assms by (auto simp: theory_check_mia_def)
-  then have H1: \<open>(\<forall>C \<in># N. \<exists>L \<in># C. holds_lit v \<beta> L)\<close>
-    using tent theory_entails_clauses_mia_def by blast
-  then have mutual: \<open>(\<forall>C \<in># N. \<exists>L \<in># C. (L \<in> I \<and> -L \<notin> I) \<or> (-L \<in> I \<and> L \<notin> I))\<close>
-    using atms holds by (metis atm_of_in_atm_of_set_in_uminus holds_lit_conflict in_implies_atm_of_on_atms_of_ms)
-    have \<open>\<forall>C \<in># N. \<exists>L \<in># C. L \<in> I\<close>
-  proof
-    fix C
-    assume A1: \<open>C \<in># N\<close>
-    show \<open>\<exists>L\<in>#C. L \<in> I\<close>
-    proof (rule ccontr)
-      assume \<open>\<not> ?thesis\<close>
-      then have \<open>(\<forall>L\<in>#C. L \<notin> I)\<close> by auto
-      then have H2: \<open>(\<forall>L\<in>#C. -L \<in> I)\<close> using mutual A1 using atms by (metis atm_of_in_atm_of_set_in_uminus in_implies_atm_of_on_atms_of_ms) 
-      then have \<open>(\<forall>L\<in>I. holds_lit v \<beta> L)\<close> using holds by blast 
-      then show \<open>False\<close>
-        using A1 H1 H2 holds_lit_conflict by blast 
-    qed
-  qed
-  then show \<open>I \<Turnstile>m N\<close>
-    by (simp add: true_cls_def true_cls_mset_def)
-qed
-*)
-
 subsection \<open>The interpretation\<close>
 text \<open>The locale axioms are shown in order of appearance in \<^file>\<open>../DPLL_T.thy\<close>\<close>
 lemma ax1:
@@ -76,9 +43,9 @@ proof(rule ccontr)
     by auto 
   assume \<open>\<not> I \<Turnstile> C\<close>
   then have all: \<open>\<forall>L \<in># C. -L \<in> I\<close> \<comment> \<open>Because all atoms of C are in I\<close>
-    using atms by (metis atm_of_in_atm_of_set_in_uminus atms_of_def in_set_image_subsetD insert_DiffM true_cls_add_mset) 
+    using atms by (meson atm_of_in_atm_of_set_in_uminus atm_of_lit_in_atms_of subset_iff true_cls_def true_lit_def)
   then show \<open>False\<close>
-    using ex holds_lit_conflict holds by blast
+    using ex holds_lit_contradiction holds by blast
 qed
 
 lemma ax2:
@@ -114,9 +81,9 @@ next
       proof (rule ccontr)
         assume A3: \<open>\<not> ?thesis\<close>
         then have \<open>(\<forall>L\<in>#?C. holds_lit v \<beta> (-L))\<close>
-          using holds_lit_neg by auto
+          using holds_lit_neg_implies_uminus by auto
         then show \<open>False\<close> \<comment> \<open>can not hold as -L are the literals of I which is \<T> inconsistent\<close>
-          using A1 A2 A3 fin by (metis elem_mset_set holds_lit_neg image_msetI)
+          using A1 A2 A3 fin by (metis elem_mset_set holds_lit_neg_implies_uminus image_msetI)
       qed
       then show \<open>Multiset.Bex C (holds_lit v \<beta>)\<close>
         using C by (metis in_multiset_nempty member_add_mset)
@@ -161,7 +128,7 @@ proof -
   have all: \<open>\<forall>L \<in> ?J. holds_lit v \<beta> L\<close>
     using holds by fastforce 
   then have H3: \<open>consistent_interp ?J\<close>
-    unfolding consistent_interp_def using holds_lit_conflict by blast 
+    unfolding consistent_interp_def using holds_lit_contradiction by blast 
   then have H4: \<open>theory_check_mia ?J P\<close>
     unfolding theory_check_mia_def
     using all integral by blast 
@@ -216,7 +183,7 @@ next
   have 2: \<open>theory_check_mia ?I P\<close>
     using integral theory_check_mia_def by fastforce
   have 3: \<open>consistent_interp ?I\<close>
-    using consistent_interp_def holds_lit_conflict by auto 
+    using consistent_interp_def holds_lit_contradiction by auto 
   have 4: \<open>atm_of ` ?I = atms_of_mm N\<close>
   proof
     show \<open>atm_of ` {L |L. atm_of L \<in> atms_of_mm N \<and> holds_lit v \<beta> L} \<subseteq> atms_of_mm N\<close>
@@ -240,7 +207,7 @@ next
       next
         case False
         then have \<open>holds_lit v \<beta> (Neg x)\<close>
-          using holds_lit_neg[of v \<beta> \<open>Pos x\<close>] by simp
+          using holds_lit_neg_implies_uminus[of v \<beta> \<open>Pos x\<close>] by simp
         then have \<open>Neg x \<in> {L |L. atm_of L \<in> atms_of_mm N \<and> holds_lit v \<beta> L}\<close>
           using \<open>x \<in> atms_of_mm N\<close> by simp
         then show ?thesis
