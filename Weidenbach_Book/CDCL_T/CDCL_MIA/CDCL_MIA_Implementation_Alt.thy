@@ -48,16 +48,16 @@ subsection \<open>Preprocessing\<close>
 text \<open>Here the three mentioned steps happen, with a lot of lemmas to reason about missing equalities\<close>
 
 subsubsection \<open>1. Equality removal\<close>
-definition translate_equality :: \<open>bool \<Rightarrow> linear_poly \<Rightarrow> rat \<Rightarrow> 'b mia_formula\<close> where
-  \<open>translate_equality b p r = (case b of True \<Rightarrow> Conj [(Lit True (GEQ p r)), (Lit True (LEQ p r))] | 
+definition split_equality :: \<open>bool \<Rightarrow> linear_poly \<Rightarrow> rat \<Rightarrow> 'b mia_formula\<close> where
+  \<open>split_equality b p r = (case b of True \<Rightarrow> Conj [(Lit True (GEQ p r)), (Lit True (LEQ p r))] | 
                                          False \<Rightarrow> Disj [(Lit False (GEQ p r)), (Lit False (LEQ p r))])\<close>
 
-lemma translate_equality_simps[simp]:
-  \<open>translate_equality True p r = Conj [(Lit True (GEQ p r)), (Lit True (LEQ p r))]\<close>
-  \<open>translate_equality False p r = Disj [(Lit False (GEQ p r)), (Lit False (LEQ p r))]\<close>
-  by (auto simp: translate_equality_def)
+lemma split_equality_simps[simp]:
+  \<open>split_equality True p r = Conj [(Lit True (GEQ p r)), (Lit True (LEQ p r))]\<close>
+  \<open>split_equality False p r = Disj [(Lit False (GEQ p r)), (Lit False (LEQ p r))]\<close>
+  by (auto simp: split_equality_def)
 
-lemma translate_equality_correct: \<open>sat_mf_struct v \<beta> (Lit b (EQ p r)) \<longleftrightarrow> sat_mf_struct v \<beta> (translate_equality b p r)\<close>
+lemma split_equality_correct: \<open>sat_mf_struct v \<beta> (split_equality b p r) \<longleftrightarrow> sat_mf_struct v \<beta> (Lit b (EQ p r))\<close>
   by (cases b; auto)
                             
 definition is_EQ_c :: \<open>constraint \<Rightarrow> bool\<close> where
@@ -71,8 +71,9 @@ lemma is_EQ_c_simps[simp]:
   \<open>is_EQ_c (EQ p r) = True\<close>
   by (auto simp: is_EQ_c_def)
 
-lemma is_EQ_c_EQ: \<open>is_EQ_c c \<Longrightarrow> (\<exists>p r. c = (EQ p r))\<close>
-  by (cases c) auto
+lemma is_EQ_c_iff_negate_ineq[simp]:
+  shows \<open>is_EQ_c (negate_ineq c) \<longleftrightarrow> is_EQ_c c\<close>
+  by (cases c; auto)
 
 definition is_EQ_mf :: \<open>'b mia_formula \<Rightarrow> bool\<close> where
   \<open>is_EQ_mf F = (case F of (Lit b c) \<Rightarrow> is_EQ_c c | _ \<Rightarrow> False)\<close>
@@ -84,38 +85,45 @@ lemma is_EQ_mf_simps[simp]:
   \<open>is_EQ_mf (Disj FS) = False\<close>
   by (auto simp: is_EQ_mf_def)
 
-lemma is_EQ_is_arith_atom_EQ: \<open>is_EQ_mf F \<Longrightarrow> \<exists>b p r. F = (Lit b (EQ p r))\<close>
-  by (cases F; auto simp: is_EQ_c_EQ)
-
 definition is_EQ_atom :: \<open>'b mia_atom \<Rightarrow> bool\<close> where
-  \<open>is_EQ_atom a = (\<exists>p r. a = (ArithAtom (EQ p r)))\<close>
+  \<open>is_EQ_atom = (\<lambda>a. (case a of (ArithAtom (EQ p r)) \<Rightarrow> True | _ \<Rightarrow> False))\<close>
+
+lemma is_EQ_atom_simps[simp]:
+  \<open>is_EQ_atom (ArithAtom (LT p r)) = False\<close>
+  \<open>is_EQ_atom (ArithAtom (GT p r)) = False\<close>
+  \<open>is_EQ_atom (ArithAtom (LEQ p r)) = False\<close>
+  \<open>is_EQ_atom (ArithAtom (GEQ p r)) = False\<close>
+  \<open>is_EQ_atom (ArithAtom (EQ p r)) = True\<close>
+  \<open>is_EQ_atom (BoolAtom b) = False\<close>
+  by (auto simp: is_EQ_atom_def)
+
+lemma is_EQ_c_arith_atom[simp]:
+  \<open>is_EQ_atom (ArithAtom c) \<longleftrightarrow> is_EQ_c c\<close>
+  by (cases c; auto)
 
 definition is_EQ_lit :: \<open>'b mia_atom literal \<Rightarrow> bool\<close> where
   \<open>is_EQ_lit L = is_EQ_atom (atm_of L)\<close>
 
-lemma not_is_EQ_Lit_not_EQ_atom: \<open>\<not> (is_EQ_lit L) \<Longrightarrow> \<not> (is_EQ_atom (atm_of L))\<close>
+lemma not_is_EQ_Lit_iff_not_EQ_atom: \<open>\<not> (is_EQ_lit L) \<longleftrightarrow> \<not> (is_EQ_atom (atm_of L))\<close>
   by (auto simp: is_EQ_lit_def is_EQ_atom_def)
 
-definition is_Arith_atom :: \<open>'b mia_atom \<Rightarrow> bool\<close> where
-  \<open>is_Arith_atom a = (\<exists>c. a = (ArithAtom c))\<close>
+definition is_arith_atom :: \<open>'b mia_atom \<Rightarrow> bool\<close> where
+  \<open>is_arith_atom = (\<lambda>a. (case a of ArithAtom c \<Rightarrow> True | _ \<Rightarrow> False))\<close>
 
-lemma is_Arith_atom_simps[simp]:
-  \<open>is_Arith_atom (BoolAtom b) = False\<close>
-  \<open>is_Arith_atom (ArithAtom c) = True\<close>
-  by (auto simp: is_Arith_atom_def)
+lemma is_arith_atom_simps[simp]:
+  \<open>is_arith_atom (ArithAtom c) = True\<close>
+  \<open>is_arith_atom (BoolAtom x) = False\<close>
+  by (auto simp: is_arith_atom_def)
 
-definition is_Arith_lit :: \<open>'b mia_atom literal \<Rightarrow> bool\<close> where
-  \<open>is_Arith_lit L = (is_Arith_atom (atm_of L))\<close>
+definition is_arith_lit :: \<open>'b mia_atom literal \<Rightarrow> bool\<close> where
+  \<open>is_arith_lit L = (is_arith_atom (atm_of L))\<close>
 
-lemma is_Arith_lit_simps[simp]:
-  \<open>is_Arith_lit (Pos (ArithAtom a)) = True\<close>
-  \<open>is_Arith_lit (Neg (ArithAtom a)) = True\<close>
-  \<open>is_Arith_lit (Pos (BoolAtom a)) = False\<close>
-  \<open>is_Arith_lit (Neg (BoolAtom a)) = False\<close>
-  by (auto simp: is_Arith_lit_def)
-
-lemma is_Arith_lit_disj: \<open>is_Arith_lit L \<Longrightarrow> \<exists>c. ((L = Pos (ArithAtom c)) \<or> (L = Neg (ArithAtom c)))\<close>
-  by (cases L) (auto simp: is_Arith_lit_def is_Arith_atom_def) 
+lemma is_arith_lit_simps[simp]:
+  \<open>is_arith_lit (Pos (ArithAtom a)) = True\<close>
+  \<open>is_arith_lit (Neg (ArithAtom a)) = True\<close>
+  \<open>is_arith_lit (Pos (BoolAtom a)) = False\<close>
+  \<open>is_arith_lit (Neg (BoolAtom a)) = False\<close>
+  by (auto simp: is_arith_lit_def)
 
 fun no_EQ :: \<open>'b mia_formula \<Rightarrow> bool\<close> where
   \<open>no_EQ (Lit b c) = (\<not>(is_EQ_c c))\<close> |
@@ -123,58 +131,41 @@ fun no_EQ :: \<open>'b mia_formula \<Rightarrow> bool\<close> where
   \<open>no_EQ (Conj FS) = (\<forall>F \<in> set FS. no_EQ F)\<close> | 
   \<open>no_EQ (Disj FS) = (\<forall>F \<in> set FS. no_EQ F)\<close>
 
-lemma translate_equality_no_EQ: \<open>no_EQ (translate_equality b p r)\<close>
+lemma no_EQ_split_equality[simp]: \<open>no_EQ (split_equality b p r)\<close>
   by (cases b; auto)
 
 fun remove_equalities :: \<open>'b mia_formula \<Rightarrow> 'b mia_formula\<close> where
-  \<open>remove_equalities (Lit b c)  = (case c of (EQ p r) \<Rightarrow> translate_equality b p r | _ \<Rightarrow> (Lit b c))\<close>  |
+  \<open>remove_equalities (Lit b c)  = (case c of (EQ p r) \<Rightarrow> split_equality b p r | _ \<Rightarrow> (Lit b c))\<close>  |
   \<open>remove_equalities (BVar b x) = (BVar b x)\<close> |
   \<open>remove_equalities (Conj FS)  = Conj (map remove_equalities FS)\<close>  |
   \<open>remove_equalities (Disj FS)  = Disj (map remove_equalities FS)\<close>
 
-lemma remove_equalities_no_EQ: \<open>no_EQ (remove_equalities F)\<close>
-  by (induction F; auto simp: translate_equality_no_EQ split: constraint.splits)
+lemma no_EQ_remove_equalities: \<open>no_EQ (remove_equalities F)\<close>
+  by (induction F; auto split: constraint.splits)
 
-(*TODO: Continue simps here*)
-lemma remove_equalities_correct: \<open>sat_mf_struct v \<beta> F \<longleftrightarrow> sat_mf_struct v \<beta> (remove_equalities F)\<close>
-proof (induction F)
-  case (Conj x)
-  then show ?case by auto
-next
-  case (Disj x)
-  then show ?case by auto
-next
-  case (Lit x1a x2a)
-  then show ?case 
-    using translate_equality_correct by (cases \<open>x2a\<close>; auto; blast)
-next
-  case (BVar x1a x2a)
-  then show ?case by auto
-qed
+lemma remove_equalities_correct: \<open>sat_mf_struct v \<beta> (remove_equalities F) \<longleftrightarrow> sat_mf_struct v \<beta> F\<close>
+  by (induction F; auto split: constraint.splits simp: split_equality_correct)  
 
-lemma negate_ineq_no_EQ: \<open>\<not> (is_EQ_c c) \<Longrightarrow> \<not> (is_EQ_c (negate_ineq c))\<close>
+lemma negate_ineq_correct: \<open>\<not> (is_EQ_c c) \<Longrightarrow> (v \<Turnstile>\<^sub>c (negate_ineq c)) \<longleftrightarrow> \<not> (v \<Turnstile>\<^sub>c c)\<close>
   by (cases c) auto
 
-lemma negate_ineq_correct: \<open>\<not> (is_EQ_c c) \<Longrightarrow> \<not> (v \<Turnstile>\<^sub>c c) \<longleftrightarrow> (v \<Turnstile>\<^sub>c (negate_ineq c))\<close>
-  by (cases c) auto
-
-lemma negate_ineq_idem: \<open>negate_ineq (negate_ineq c) = c\<close>
+lemma negate_ineq_idem[simp]: \<open>negate_ineq (negate_ineq c) = c\<close>
    by (cases c) auto
 
-lemma is_EQ_c_not_is_no_EQ_lit: \<open>\<not>is_EQ_c c \<Longrightarrow> no_EQ (Lit b c)\<close>
+lemma not_is_EQ_c_iff_lit: \<open>\<not>is_EQ_c c \<longleftrightarrow> no_EQ (Lit b c)\<close>
   by (cases c) auto
 
-lemma round_ineq_no_EQ: \<open>\<not>is_EQ_c c \<Longrightarrow> \<not>is_EQ_c (round_ineq c)\<close>
+lemma is_EQ_c_iff_round_ineq: \<open>is_EQ_c c \<longleftrightarrow> is_EQ_c (round_ineq c)\<close>
   by (cases c) auto
 
-lemma false_no_EQ: \<open>no_EQ mf_false\<close>
+lemma no_EQ_false[simp]: \<open>no_EQ mf_false\<close>
   by (auto simp: mf_false_def)
 
-lemma true_no_EQ: \<open>no_EQ mf_true\<close>
+lemma no_EQ_true[simp]: \<open>no_EQ mf_true\<close>
   by (auto simp: mf_true_def)
 
-lemma tighten_lit_no_EQ: \<open>no_EQ (Lit b c) \<Longrightarrow> no_EQ (tighten_mf I (Lit b c))\<close>
-  by (cases c) (auto simp: Let_def tighten_lit_def split: if_splits)
+lemma no_EQ_tighten_lit: \<open>\<not> is_EQ_c c \<Longrightarrow> no_EQ (tighten_lit I b c)\<close>
+  by (cases b; cases c; auto simp: Let_def tighten_lit_def)
 
 subsubsection \<open>2. Tightening\<close>
 
@@ -202,31 +193,16 @@ lemma no_EQ_mk_disj:
   assumes \<open>\<forall>F\<in>set FS. no_EQ F\<close>
   shows \<open>no_EQ (mk_disj FS)\<close>
   using assms
-  by (metis mk_disj_cases no_EQ.simps(4) no_EQ_concat_disj true_no_EQ) 
+  by (metis mk_disj_cases no_EQ.simps(4) no_EQ_concat_disj no_EQ_true) 
 
 lemma no_EQ_mk_conj:
   assumes \<open>\<forall>F\<in>set FS. no_EQ F\<close>
   shows \<open>no_EQ (mk_conj FS)\<close>
   using assms
-  by (metis false_no_EQ mk_conj_cases no_EQ.simps(3) no_EQ_concat_conj)
+  by (metis no_EQ_false mk_conj_cases no_EQ.simps(3) no_EQ_concat_conj)
 
-lemma tighten_mf_no_EQ: \<open>no_EQ F \<Longrightarrow> no_EQ (tighten_mf I F)\<close>
-proof (induction F)
-  case (Conj x)
-  then show ?case
-    by (simp add: no_EQ_mk_conj) 
-next
-  case (Disj x)
-  then show ?case 
-    by (simp add: no_EQ_mk_disj) 
-next
-  case (Lit x1a x2a)
-  then show ?case
-    using tighten_lit_no_EQ by auto 
-next
-  case (BVar x1a x2a)
-  then show ?case by auto
-qed
+lemma no_EQ_tighten_mf: \<open>no_EQ F \<Longrightarrow> no_EQ (tighten_mf I F)\<close>
+  by (induction F; auto simp: no_EQ_mk_conj no_EQ_mk_disj no_EQ_tighten_lit)
 
 subsubsection \<open>3. CNF conversion\<close>
 definition cnf_disj :: \<open>'a list list \<Rightarrow> 'a list list \<Rightarrow> 'a list list\<close> where
@@ -239,35 +215,16 @@ fun to_cnf :: \<open>'b mia_formula \<Rightarrow> 'b mia_atom literal list list\
   \<open>to_cnf (Disj FS) = foldr cnf_disj (map to_cnf FS) [[]]\<close>
 
 definition holds_cnf :: \<open>(nat \<Rightarrow> real) \<Rightarrow> ('a \<Rightarrow> bool) \<Rightarrow> 'a mia_atom literal list list \<Rightarrow> bool\<close> where
-  \<open>holds_cnf v \<beta> CS = (\<forall>C\<in>set CS. \<exists>L \<in> set C. holds_lit v \<beta> L)\<close>
+  \<open>holds_cnf v \<beta> Cs = (\<forall>C\<in>set Cs. \<exists>L \<in> set C. holds_lit v \<beta> L)\<close>
 
 lemma cnf_disj_sem: \<open>(holds_cnf v \<beta> (cnf_disj F1 F2)) \<longleftrightarrow> ((holds_cnf v \<beta> F1) \<or> (holds_cnf v \<beta> F2))\<close>
    by (auto simp: holds_cnf_def cnf_disj_def; fastforce)
 
 lemma cnf_foldr: \<open>(holds_cnf v \<beta> (foldr cnf_disj FS [[]])) \<longleftrightarrow> (\<exists>f\<in>set FS. holds_cnf v \<beta> f)\<close>
-proof (induction FS)
-  case Nil
-  then show ?case by (auto simp: holds_cnf_def)
-next
-  case (Cons a FS)
-  then show ?case by (auto simp: cnf_disj_sem)
-qed
+  using cnf_disj_sem by (induction FS; auto; simp add: holds_cnf_def)
 
 lemma to_cnf_correct: \<open>sat_mf_struct v \<beta> F \<longleftrightarrow> holds_cnf v \<beta> (to_cnf F)\<close>
-proof (induction F)
-  case (Conj x)
-  then show ?case unfolding holds_cnf_def by auto
-next
-  case (Disj x)
-  then show ?case by (auto simp: cnf_foldr)
-next
-  case (Lit x1a x2a)
-  then show ?case 
-    unfolding holds_cnf_def using literal.inject(2) by fastforce
-next
-  case (BVar x1a x2a)
-  then show ?case unfolding holds_cnf_def using literal.inject(2) by fastforce
-qed
+  by (induction F; auto simp: cnf_foldr; simp add: holds_cnf_def) 
 
 definition cnf :: \<open>'b mia_formula \<Rightarrow> 'b mia_atom clauses\<close> where
   \<open>cnf F = mset (map mset (to_cnf F))\<close>
@@ -275,93 +232,57 @@ definition cnf :: \<open>'b mia_formula \<Rightarrow> 'b mia_atom clauses\<close
 lemma cnf_correct: \<open>sat_mf_struct v \<beta> F \<longleftrightarrow> (\<forall>C \<in># cnf F. \<exists>L \<in># C. holds_lit v \<beta> L)\<close>
   by (auto simp: cnf_def to_cnf_correct holds_cnf_def)
 
-definition clauses_no_EQ :: \<open>'b mia_atom literal list list \<Rightarrow> bool\<close> where
-  \<open>clauses_no_EQ CS \<longleftrightarrow> (\<forall>C \<in> set CS. \<forall>L \<in> set C. \<not> is_EQ_lit L)\<close>
+definition no_EQ_clauses :: \<open>'b mia_atom literal list list \<Rightarrow> bool\<close> where
+  \<open>no_EQ_clauses Cs \<longleftrightarrow> (\<forall>C \<in> set Cs. \<forall>L \<in> set C. \<not> is_EQ_lit L)\<close>
 
-lemma cnf_disj_no_EQ:
-  \<open>clauses_no_EQ A \<Longrightarrow> clauses_no_EQ B \<Longrightarrow> clauses_no_EQ (cnf_disj A B)\<close>
-  by (auto simp: clauses_no_EQ_def cnf_disj_def)
+lemma no_EQ_clauses_simps[simp]:
+  \<open>no_EQ_clauses []\<close>
+  \<open>no_EQ_clauses (C # Cs) \<longleftrightarrow> (\<forall>L \<in> set C. \<not> is_EQ_lit L) \<and> no_EQ_clauses Cs\<close>
+  \<open>no_EQ_clauses (Cs @ Ds) \<longleftrightarrow> no_EQ_clauses Cs \<and> no_EQ_clauses Ds\<close>
+  by (auto simp: no_EQ_clauses_def)
 
-lemma foldr_no_EQ_disj:
-  \<open>\<forall>CS \<in> set CSS. clauses_no_EQ CS \<Longrightarrow> clauses_no_EQ (foldr cnf_disj CSS [[]])\<close>
-  by (induction CSS) (auto simp: cnf_disj_no_EQ, simp add: clauses_no_EQ_def)
+lemma no_EQ_clauses_conat:
+  assumes \<open>\<forall>C \<in> set CS. no_EQ_clauses C\<close>
+  shows \<open>no_EQ_clauses (concat CS)\<close>
+  using assms by (induction CS; auto)
 
-lemma to_cnf_no_EQ: \<open>no_EQ F \<Longrightarrow> clauses_no_EQ (to_cnf F)\<close>
-proof (induction F)
-  case (Conj x)
-  then show ?case by (auto simp: clauses_no_EQ_def cnf_disj_no_EQ)
-next
-  case (Disj x)
-  then show ?case by (auto simp: foldr_no_EQ_disj)
-next
-  case (Lit x1a x2a)
-  then show ?case by (auto simp: clauses_no_EQ_def is_EQ_lit_def is_EQ_atom_def)
-next
-  case (BVar x1a x2a)
-  then show ?case by (auto simp: clauses_no_EQ_def is_EQ_lit_def is_EQ_atom_def)
-qed 
+lemma no_EQ_clauses_cnf_disj:
+  \<open>no_EQ_clauses A \<Longrightarrow> no_EQ_clauses B \<Longrightarrow> no_EQ_clauses (cnf_disj A B)\<close>
+  by (auto simp: no_EQ_clauses_def cnf_disj_def)
+
+lemma no_EQ_clauses_foldr:
+  \<open>\<forall>Cs \<in> set CSs. no_EQ_clauses Cs \<Longrightarrow> no_EQ_clauses (foldr cnf_disj CSs [[]])\<close>
+  by (induction CSs) (auto simp: no_EQ_clauses_cnf_disj)
+
+lemma to_cnf_no_EQ: \<open>no_EQ F \<Longrightarrow> no_EQ_clauses (to_cnf F)\<close>
+   by (induction F; auto simp: no_EQ_clauses_cnf_disj no_EQ_clauses_foldr no_EQ_clauses_conat is_EQ_lit_def) 
 
 subsubsection \<open>Literals on trail to constraints\<close>
+
 fun constraint_list_of :: \<open>'b mia_atom literal list \<Rightarrow> constraint list\<close> where
   \<open>constraint_list_of [] = []\<close> |
   \<open>constraint_list_of (L#Ms) = (case L of 
       Pos (BoolAtom _) \<Rightarrow> constraint_list_of Ms |
       Neg (BoolAtom _) \<Rightarrow> constraint_list_of Ms |
-      Pos (ArithAtom c) \<Rightarrow> (if is_EQ_c c then constraint_list_of Ms else c # constraint_list_of Ms) |
-      Neg (ArithAtom c) \<Rightarrow> (if is_EQ_c c then constraint_list_of Ms else negate_ineq c # constraint_list_of Ms))\<close>
+      Pos (ArithAtom c) \<Rightarrow> c # constraint_list_of Ms |
+      Neg (ArithAtom c) \<Rightarrow> negate_ineq c # constraint_list_of Ms)\<close>
 
-lemma constraint_list_of_no_EQ: \<open>\<forall> c \<in> set (constraint_list_of Ms). \<not> (is_EQ_c c)\<close>
-proof (induction Ms)
-  case Nil
-  then show ?case by auto
-next
-  case (Cons a Ms)
-  then show ?case proof (cases a)
-    case (Pos x1)
-    then show ?thesis 
-      using Cons by (cases x1; auto split: prod.splits)
-  next
-    case (Neg x2)
-    then show ?thesis 
-      using negate_ineq_no_EQ Cons by (cases x2; auto split: prod.splits)
-  qed 
-qed
+lemma no_EQ_constraint_list_of: \<open>(\<forall>L \<in> set Ms. \<not> (is_EQ_lit L)) \<Longrightarrow> \<forall> c \<in> set (constraint_list_of Ms). \<not> (is_EQ_c c)\<close>
+    by (induction Ms; auto simp: is_EQ_lit_def split: literal.splits mia_atom.splits)
 
 lemma pos_in_constraint_list: 
   assumes \<open>\<not> is_EQ_lit L\<close> and
           \<open>L = (Pos (ArithAtom c))\<close> and
           \<open>L \<in> set Ms\<close>
         shows \<open>c \<in> set (constraint_list_of Ms)\<close>
-proof -
-  have \<open>\<not> is_EQ_c c\<close> using assms
-    by (metis is_EQ_atom_def is_EQ_c.elims(2) is_EQ_lit_def literal.sel(1))
-  then show ?thesis using assms
-  proof (induction Ms)
-    case Nil
-    then show ?case by auto
-  next
-    case (Cons a Ms)
-    then show ?case by (auto split: literal.splits mia_atom.splits)
-  qed
-qed
+  using assms by (induction Ms; auto split: literal.splits mia_atom.splits)
 
 lemma neg_in_constraint_list: 
   assumes \<open>\<not> is_EQ_lit L\<close> and
           \<open>L = (Neg (ArithAtom c))\<close> and
           \<open>L \<in> set Ms\<close>
         shows \<open>negate_ineq c \<in> set (constraint_list_of Ms)\<close>
-proof -
-  have \<open>\<not> is_EQ_c c\<close> using assms
-    by (metis is_EQ_atom_def is_EQ_c.elims(2) is_EQ_lit_def literal.sel(2))
-  then show ?thesis using assms
-  proof (induction Ms)
-    case Nil
-    then show ?case by auto
-  next
-    case (Cons a Ms)
-    then show ?case by (auto split: literal.splits mia_atom.splits)
-  qed
-qed
+  using assms by (induction Ms; auto split: literal.splits mia_atom.splits)
 
 lemma lit_in_constraint_list_cs:
   assumes \<open>c \<in> set (constraint_list_of Ms)\<close>
@@ -371,43 +292,41 @@ lemma lit_in_constraint_list_cs:
   then show ?case by auto
 next
   case (Cons a Ms)
-  then show ?case apply simp apply (cases a)
-    apply (smt (verit, ccfv_SIG) literal.case(1) mia_atom.case(1,2) mia_atom.exhaust set_ConsD)
-    by (smt (verit, ccfv_SIG) literal.case(2) mia_atom.case(1,2) mia_atom.exhaust negate_ineq_idem set_ConsD) 
+  then show ?case by (fastforce split: literal.splits mia_atom.splits)
 qed
 
 lemma constraint_list_of_correct: 
   assumes no_EQ: \<open>(\<forall>L \<in> set Ms. \<not> (is_EQ_lit L))\<close>
-  shows \<open>(\<forall>c \<in> (set (constraint_list_of Ms)). v \<Turnstile>\<^sub>c c) \<longleftrightarrow> (\<forall>L \<in> set Ms. is_Arith_lit L \<longrightarrow> holds_lit v \<beta> L)\<close>
+  shows \<open>(\<forall>c \<in> (set (constraint_list_of Ms)). v \<Turnstile>\<^sub>c c) \<longleftrightarrow> (\<forall>L \<in> set Ms. is_arith_lit L \<longrightarrow> holds_lit v \<beta> L)\<close>
 proof
   assume \<open>v \<Turnstile>\<^sub>r\<^sub>c\<^sub>s set (constraint_list_of Ms)\<close>
-  then show \<open>\<forall>L\<in>set Ms. is_Arith_lit L \<longrightarrow> holds_lit v \<beta> L\<close>
+  then show \<open>\<forall>L\<in>set Ms. is_arith_lit L \<longrightarrow> holds_lit v \<beta> L\<close>
   proof(intro ballI impI)
     fix L
     assume A1: \<open>v \<Turnstile>\<^sub>r\<^sub>c\<^sub>s set (constraint_list_of Ms)\<close> 
         and A2: \<open>L \<in> set Ms\<close> 
-        and A3: \<open>is_Arith_lit L\<close>
+        and A3: \<open>is_arith_lit L\<close>
     then show \<open>holds_lit v \<beta> L\<close>
     proof (cases L)
       case (Pos a)
       then show ?thesis
-        using A1 A2 A3 assms by (metis holds_atm.simps(1) holds_lit.simps(1) is_Arith_lit_disj literal.simps(4) pos_in_constraint_list) 
+        using A1 A2 A3 assms
+        by (metis holds_atm_simps(1) holds_lit_simps(1) is_arith_atom_simps(2) is_arith_lit_def literal.sel(1) mia_atom.exhaust pos_in_constraint_list)
     next
       case (Neg a)
       then show ?thesis
         using A1 A2 A3 assms
-        by (metis holds_atm.simps(1) holds_lit.simps(2) is_Arith_lit_disj is_EQ_atom_def is_EQ_c.elims(2) is_EQ_lit_def literal.sel(2) literal.simps(4) neg_in_constraint_list
-            negate_ineq_correct) 
+        by (metis no_EQ_constraint_list_of holds_atm_simps(1) holds_lit_simps(2) is_arith_atom_simps(2) is_arith_lit_def literal.sel(2) mia_atom.exhaust neg_in_constraint_list negate_ineq_correct negate_ineq_idem)
     qed
   qed
 next
-  assume B1: \<open>\<forall>L\<in>set Ms. is_Arith_lit L \<longrightarrow> holds_lit v \<beta> L\<close>
+  assume B1: \<open>\<forall>L\<in>set Ms. is_arith_lit L \<longrightarrow> holds_lit v \<beta> L\<close>
   then show \<open>v \<Turnstile>\<^sub>r\<^sub>c\<^sub>s set (constraint_list_of Ms)\<close>
   proof (intro ballI)
     fix c
     assume B2: \<open>c \<in> set (constraint_list_of Ms)\<close>
     then show \<open>v \<Turnstile>\<^sub>c c\<close> using B1
-      by (metis constraint_list_of_no_EQ holds_atm.simps(1) holds_lit.simps(1,2) is_Arith_atom_def is_Arith_lit_def lit_in_constraint_list_cs literal.sel(1,2) negate_ineq_correct) 
+      using assms no_EQ_constraint_list_of lit_in_constraint_list_cs negate_ineq_correct by fastforce
   qed
 qed
 
@@ -416,17 +335,17 @@ subsubsection \<open>Combined preprocessing\<close>
 definition preprocess_formula :: \<open>var set \<Rightarrow> 'b mia_formula \<Rightarrow> 'b mia_atom literal list list\<close> where
   \<open>preprocess_formula I F = to_cnf (tighten_mf I (remove_equalities F))\<close>
 
-lemma preprocess_formula_no_EQ: 
+lemma no_EQ_preprocess_formula: 
   assumes \<open>C \<in> set (preprocess_formula I F)\<close> and
           \<open>L \<in> set C\<close>
     shows \<open>\<not> (is_EQ_lit L)\<close>
-   using assms to_cnf_no_EQ[OF tighten_mf_no_EQ[OF remove_equalities_no_EQ]]
-   by (metis clauses_no_EQ_def preprocess_formula_def) 
+   using assms to_cnf_no_EQ[OF no_EQ_tighten_mf[OF no_EQ_remove_equalities]]
+   by (metis no_EQ_clauses_def preprocess_formula_def) 
 
-lemma preprocess_formula_no_EQ_atom: 
+lemma no_EQ_preprocess_formula_atom: 
   assumes \<open>a \<in> atms_of_mm (mset (map mset (preprocess_formula (int_vars_set Is) F)))\<close> 
   shows \<open>\<not>(is_EQ_atom a)\<close>
-  using assms preprocess_formula_no_EQ
+  using assms no_EQ_preprocess_formula
   by (fastforce simp: atms_of_ms_def atms_of_def is_EQ_lit_def)
 
 lemma preprocess_formula_correct: \<open>(\<forall>x \<in> I. v x \<in> \<int>) \<Longrightarrow> sat_mf_struct v \<beta> F \<longleftrightarrow> holds_cnf v \<beta> (preprocess_formula I F)\<close>
@@ -438,11 +357,10 @@ definition mia_\<T>_solver :: \<open>'c :: lira_solver_config \<Rightarrow> int_
 
 (*AI Refactor of common proof parts*)
 lemma holds_bool_lit_from_list:
-  assumes \<open>consistent_interp (set Ms)\<close> and \<open>L \<in> set Ms\<close> and \<open>\<not> is_Arith_lit L\<close>
+  assumes \<open>consistent_interp (set Ms)\<close> and \<open>L \<in> set Ms\<close> and \<open>\<not> is_arith_lit L\<close>
   shows \<open>holds_lit v (\<lambda>b. Pos (BoolAtom b) \<in> set Ms) L\<close>
   using assms
-  by (cases L; rename_tac a; case_tac a) (*I have no idea what rename_tac is*)
-     (auto simp: consistent_interp_def is_Arith_lit_def is_Arith_atom_def)
+  by (cases L) (auto simp: consistent_interp_def is_arith_lit_def is_arith_atom_def split: mia_atom.splits)
 
 lemma mia_solver_model:
   assumes sol: \<open>mixed_cs_solver c (constraint_list_of Ms) Is = Some v\<close>
@@ -455,7 +373,7 @@ proof -
     using mixed_cs_solver_sat(2) sol by blast
   then show \<open>wf_integral (of_rat_val v) (int_vars_set Is)\<close>
     by auto
-  have arith: \<open>\<forall>L \<in> set Ms. is_Arith_lit L \<longrightarrow> holds_lit (of_rat_val v) \<beta> L\<close> for \<beta>
+  have arith: \<open>\<forall>L \<in> set Ms. is_arith_lit L \<longrightarrow> holds_lit (of_rat_val v) \<beta> L\<close> for \<beta>
     using constraint_list_of_correct[OF no_EQ] rmcs by auto
   show \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) (\<lambda>b. Pos (BoolAtom b) \<in> set Ms) L\<close>
     using arith holds_bool_lit_from_list[OF cons] by blast
@@ -477,9 +395,9 @@ proof (intro theory_problem.\<T>_solver_correctI[OF theory_mia.theory_problem_ax
       by (metis is_none_simps(1) mia_\<T>_solver_def option.exhaust) 
     then have integral: \<open>wf_integral (of_rat_val v) (int_vars_set Is)\<close>
       by auto 
-    have \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close> using atms preprocess_formula_no_EQ_atom
+    have \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close> using atms no_EQ_preprocess_formula_atom
         by (metis imageI is_EQ_lit_def subset_iff) 
-    then have H: \<open>\<And>\<beta>. (\<forall>L \<in> set Ms. is_Arith_lit L \<longrightarrow> holds_lit (of_rat_val v) \<beta> L)\<close>
+    then have H: \<open>\<And>\<beta>. (\<forall>L \<in> set Ms. is_arith_lit L \<longrightarrow> holds_lit (of_rat_val v) \<beta> L)\<close>
       using constraint_list_of_correct
       using rmcs satisfies_real_mixed_constraints.simps by blast 
     have \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close>
@@ -499,7 +417,7 @@ proof (intro theory_problem.\<T>_solver_correctI[OF theory_mia.theory_problem_ax
         using mixed_cs_solver_unsat(1) apply (metis Option.is_none_def mia_\<T>_solver_def)
         using mixed_cs_solver_unsat(2) neg
         by (metis Option.is_none_def mia_\<T>_solver_def) 
-      have \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close> using atms preprocess_formula_no_EQ_atom
+      have \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close> using atms no_EQ_preprocess_formula_atom
         by (metis imageI is_EQ_lit_def subset_iff) 
       then show \<open>False\<close>
         using constraint_list_of_correct noV noW
@@ -570,9 +488,9 @@ proof -
        cons: \<open>consistent_interp (set Ms)\<close>
     using final_trail[of N II F c M N'] I_def Ms_def N_def run by blast+
   then have \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close> 
-    using preprocess_formula_no_EQ_atom
+    using no_EQ_preprocess_formula_atom
     using I_def N_def by (metis in_set_image_subsetD is_EQ_lit_def)
-  then have H: \<open>(\<forall>L \<in> set Ms. is_Arith_lit L \<longrightarrow> holds_lit (of_rat_val v) \<beta> L)\<close>
+  then have H: \<open>(\<forall>L \<in> set Ms. is_arith_lit L \<longrightarrow> holds_lit (of_rat_val v) \<beta> L)\<close>
     using constraint_list_of_correct rmcs satisfies_real_mixed_constraints.simps by blast 
   then have \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close> using cons vals someV
     by (metis Pair_inject holds_bool_lit_from_list option.inject option.map(2)) 

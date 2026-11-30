@@ -52,6 +52,11 @@ lemma holds_lit_simps[simp]:
   \<open>(holds_lit v \<beta> (Neg a)) = (\<not> (holds_atm v \<beta> a))\<close>
   by (auto simp: holds_lit_def)
 
+lemma holds_lit_of_simps[simp]:
+  \<open>(holds_lit v \<beta> (lit_of_arith_atom b c)) \<longleftrightarrow> (b \<longleftrightarrow> v \<Turnstile>\<^sub>c c)\<close>
+  \<open>(holds_lit v \<beta> (lit_of_bool_atom b x)) \<longleftrightarrow> (b \<longleftrightarrow> \<beta> x)\<close>
+  by (cases b; auto)+
+
 lemma holds_lit_contradiction:
   assumes \<open>holds_lit v \<beta> L\<close> and \<open>holds_lit v \<beta> (-L)\<close>
   shows \<open>False\<close>
