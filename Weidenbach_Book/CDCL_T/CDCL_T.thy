@@ -262,125 +262,167 @@ lemma learned_clauses_entailed_init: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub
   by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init_def)
 
 subsection \<open>The CDCL(\<T>) rules\<close>
-(*
-  Predicates
+text 
+\<open>
+  The two main predicates of interest are as follows:
 
-inductive obacktrack :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> for S :: 'st where
-obacktrack_rule: \<open>
-  conflicting S = Some (add_mset L D) \<Longrightarrow>
-  (Decided K # M1, M2) \<in> set (get_all_ann_decomposition (trail S)) \<Longrightarrow>
-  get_level (trail S) L = backtrack_lvl S \<Longrightarrow>
-  get_level (trail S) L = get_maximum_level (trail S) (add_mset L D') \<Longrightarrow>
-  get_maximum_level (trail S) D' \<equiv> i \<Longrightarrow>
-  get_level (trail S) K = i + 1 \<Longrightarrow>
-  D' \<subseteq># D \<Longrightarrow>
-  clauses S + conflicting_clss S \<Turnstile>pm add_mset L D' \<Longrightarrow>
-  T \<sim> cons_trail (Propagated L (add_mset L D'))
-        (reduce_trail_to M1
-          (add_learned_cls (add_mset L D')
-            (update_conflicting None S))) \<Longrightarrow>
-  obacktrack S T\<close>
+  inductive cdcl_bnb :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> for S :: 'st where
+  cdcl_conflict: \<open>conflict S S' \<Longrightarrow> cdcl_bnb S S'\<close> |
+  cdcl_propagate: \<open>propagate S S' \<Longrightarrow> cdcl_bnb S S'\<close> |
+  cdcl_conflict_opt: \<open>conflict_opt S S' \<Longrightarrow> cdcl_bnb S S'\<close> |
+  cdcl_other': \<open>ocdcl\<^sub>W_o S S' \<Longrightarrow> cdcl_bnb S S'\<close>
 
-inductive_cases obacktrackE: \<open>obacktrack S T\<close>
+  inductive cdcl_bnb_stgy :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> for S :: 'st where
+  cdcl_bnb_conflict: \<open>conflict S S' \<Longrightarrow> cdcl_bnb_stgy S S'\<close> |
+  cdcl_bnb_propagate: \<open>propagate S S' \<Longrightarrow> cdcl_bnb_stgy S S'\<close> |
+  cdcl_bnb_conflict_opt: \<open>conflict_opt S S' \<Longrightarrow> cdcl_bnb_stgy S S'\<close> |
+  cdcl_bnb_other': \<open>ocdcl\<^sub>W_o S S' \<Longrightarrow> no_confl_prop_impr S \<Longrightarrow> cdcl_bnb_stgy S S'\<close>
 
-inductive cdcl_bnb_bj :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> where
-skip: \<open>skip S S' \<Longrightarrow> cdcl_bnb_bj S S'\<close> |
-resolve: \<open>resolve S S' \<Longrightarrow> cdcl_bnb_bj S S'\<close> |
-backtrack: \<open>obacktrack S S' \<Longrightarrow> cdcl_bnb_bj S S'\<close>
+  The first does not define any strategy, so rule applications can be performed in any order.
+  The second one does define a strategy. We are preferring conflicts and propagations equally over
+  decisions and the conflict analysis rules. Do note that a theory conflict is not restricting the
+  calculus to perform decisions! We can identify them lazily, instead of doing it eagerly.
 
-inductive_cases cdcl_bnb_bjE: \<open>cdcl_bnb_bj S T\<close>
+  As a last remark, every strategy step is obviously a non strategy step, which is also used below.
+\<close>
 
-inductive ocdcl\<^sub>W_o :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> for S :: 'st where
-decide: \<open>decide S S' \<Longrightarrow> ocdcl\<^sub>W_o S S'\<close> |
-bj: \<open>cdcl_bnb_bj S S' \<Longrightarrow> ocdcl\<^sub>W_o S S'\<close>
-
-inductive cdcl_bnb :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> for S :: 'st where
-cdcl_conflict: \<open>conflict S S' \<Longrightarrow> cdcl_bnb S S'\<close> |
-cdcl_propagate: \<open>propagate S S' \<Longrightarrow> cdcl_bnb S S'\<close> |
-cdcl_conflict_opt: \<open>conflict_opt S S' \<Longrightarrow> cdcl_bnb S S'\<close> |
-cdcl_other': \<open>ocdcl\<^sub>W_o S S' \<Longrightarrow> cdcl_bnb S S'\<close>
-
-inductive cdcl_bnb_stgy :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> for S :: 'st where
-cdcl_bnb_conflict: \<open>conflict S S' \<Longrightarrow> cdcl_bnb_stgy S S'\<close> |
-cdcl_bnb_propagate: \<open>propagate S S' \<Longrightarrow> cdcl_bnb_stgy S S'\<close> |
-cdcl_bnb_conflict_opt: \<open>conflict_opt S S' \<Longrightarrow> cdcl_bnb_stgy S S'\<close> |
-cdcl_bnb_other': \<open>ocdcl\<^sub>W_o S S' \<Longrightarrow> no_confl_prop_impr S \<Longrightarrow> cdcl_bnb_stgy S S'\<close>
-
-*)
+subsection \<open>Soundness\<close>
 
 thm full_cdcl_bnb_final_state_conclusive
 thm conflict_opt.simps
 thm abs_state_def
 
+lemma partial_model_satisfiable\<^sub>\<T>:
+  assumes sat: \<open>raw_trail T \<Turnstile>asm N\<close> and
+        check: \<open>lits_of_l (raw_trail T) \<Turnstile>\<^sub>\<T> P\<close> and
+         cons: \<open>consistent_interp (lits_of_l (raw_trail T))\<close> and
+        atms: \<open>atm_of ` lits_of_l (raw_trail T) \<subseteq> atms_of_mm N\<close>
+      shows \<open>satisfiable\<^sub>\<T> (set_mset N)\<close>
+proof -
+  obtain J where check: \<open>J \<Turnstile>\<^sub>\<T> P\<close>
+   and extends: \<open>lits_of_l (raw_trail T) \<subseteq> J\<close>
+   and total: \<open>atm_of ` J = atms_of_mm N\<close>
+   and consistent: \<open>consistent_interp J\<close>
+     using theory_extendable[OF cons atms check] by auto
+  then show ?thesis unfolding satisfiable\<^sub>\<T>_def
+    using sat by (meson true_annots_true_cls true_clss_mono_left)
+qed
+
+lemma full_bnb_stgy_init_clss:
+  assumes full: \<open>full cdcl_bnb_stgy ([], N, {#}, None) T\<close> and
+          distinct: \<open>distinct_mset_mset N\<close>
+        shows \<open>raw_init_clss T = N\<close>
+proof -
+  have run: \<open>cdcl_bnb\<^sup>*\<^sup>* ([], N, {#}, None) T\<close>
+    using full unfolding full_def by (simp add: rtranclp_cdcl_bnb_stgy_cdcl_bnb) 
+  then show ?thesis
+    using rtranclp_cdcl_bnb_no_more_init_clss[OF run] by auto
+qed
+
+lemma full_bnb_stgy_invs:
+  assumes full: \<open>full cdcl_bnb_stgy ([], N, {#}, None) T\<close> and
+          distinct: \<open>distinct_mset_mset N\<close>
+        shows \<open>no_strange_atm T\<close>
+              \<open>consistent_interp (lits_of_l (raw_trail T))\<close>
+proof -
+  have run: \<open>cdcl_bnb\<^sup>*\<^sup>* ([], N, {#}, None) T\<close>
+    using full unfolding full_def by (simp add: rtranclp_cdcl_bnb_stgy_cdcl_bnb) 
+  have init_T: \<open>raw_init_clss T = N\<close> 
+    using full_bnb_stgy_init_clss[OF full distinct] by auto
+  then have T_inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state T)\<close>
+    using run rtranclp_cdcl_bnb_stgy_all_struct_inv all_struct_inv_init distinct by blast
+  then show \<open>no_strange_atm T\<close>
+    unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def no_strange_atm_no_strange_atm by simp
+  show \<open>consistent_interp (lits_of_l (raw_trail T))\<close>
+    using T_inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def 
+      cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def by auto
+qed
+
+lemma full_bnb_stgy_atms_subset:
+  assumes full: \<open>full cdcl_bnb_stgy ([], N, {#}, None) T\<close> and
+          distinct: \<open>distinct_mset_mset N\<close>
+  shows \<open>atm_of ` lits_of_l (raw_trail T) \<subseteq> atms_of_mm N\<close>
+proof -
+  have \<open>no_strange_atm T\<close>
+    using full_bnb_stgy_invs(1)[OF full distinct] by auto
+  then show ?thesis 
+    unfolding no_strange_atm_def full_bnb_stgy_init_clss[OF full distinct] by auto
+qed
+
 theorem cdcl\<^sub>\<T>_final_state:
   assumes full: \<open>full cdcl_bnb_stgy ([], N, {#}, None) T\<close> and 
           distinct: \<open>distinct_mset_mset N\<close>
-  shows \<open>(conflicting T = Some {#} \<and> unsatisfiable (set_mset (N + simple_clss_theory N))) \<or> 
-          (conflicting T = None \<and> trail T \<Turnstile>asm N + simple_clss_theory N \<and> consistent_interp (lits_of_l (trail T)))\<close>
+  shows \<open>(raw_conflicting T = Some {#} \<and> unsatisfiable (set_mset (N + simple_clss_theory N))) \<or> 
+          (raw_conflicting T = None \<and> raw_trail T \<Turnstile>asm N + simple_clss_theory N \<and> consistent_interp (lits_of_l (raw_trail T)))\<close>
   using full_cdcl_bnb_final_state_conclusive[OF full all_struct_inv_init bnb_stgy_inv_init learned_clauses_entailed_init]
   using conflicting_clss_def distinct init_state_clss by (metis (mono_tags, lifting) conflicting.simps state_conv trail.simps) 
   
 theorem cdcl\<^sub>\<T>_sound:
   assumes full: \<open>full cdcl_bnb_stgy ([], N, {#}, None) T\<close> and 
       distinct: \<open>distinct_mset_mset N\<close>
-  shows \<open>(conflicting T = Some {#} \<and> unsatisfiable\<^sub>\<T> (set_mset N)) \<or>
-         (conflicting T = None \<and> trail T \<Turnstile>asm N \<and> lits_of_l (trail T) \<Turnstile>\<^sub>\<T> P \<and>
+  shows \<open>(raw_conflicting T = Some {#} \<and> unsatisfiable\<^sub>\<T> (set_mset N)) \<or>
+         (raw_conflicting T = None \<and> raw_trail T \<Turnstile>asm N \<and> lits_of_l (raw_trail T) \<Turnstile>\<^sub>\<T> P \<and>
           satisfiable\<^sub>\<T> (set_mset N))\<close> (is \<open>?A \<or> ?B\<close>)
 proof -
-  have H: \<open>(conflicting T = Some {#} \<and> unsatisfiable (set_mset (N + simple_clss_theory N))) \<or> 
-          (conflicting T = None \<and> trail T \<Turnstile>asm N + simple_clss_theory N \<and> consistent_interp (lits_of_l (trail T)))\<close> (is \<open>?C \<or> ?D\<close>)
+  have H: \<open>(raw_conflicting T = Some {#} \<and> unsatisfiable (set_mset (N + simple_clss_theory N))) \<or> 
+          (raw_conflicting T = None \<and> raw_trail T \<Turnstile>asm N + simple_clss_theory N \<and> consistent_interp (lits_of_l (raw_trail T)))\<close> (is \<open>?C \<or> ?D\<close>)
     by (rule cdcl\<^sub>\<T>_final_state[OF full distinct])
-  have atms: \<open>atm_of ` lits_of_l (trail T) \<subseteq> atms_of_mm N\<close>
-    sorry
+  then have atms: \<open>atm_of ` lits_of_l (raw_trail T) \<subseteq> atms_of_mm N\<close>
+     using full_bnb_stgy_atms_subset[OF full distinct] by auto
   have \<open>?A\<close> if I1: \<open>?C\<close>
     using unsat_with_lemmas_not_satisfiable\<^sub>\<T>[of N] I1 by auto
   moreover have \<open>?B\<close> if I2: \<open>?D\<close>
   proof -
-    have asm: \<open>(trail T) \<Turnstile>asm N\<close>
+    have asm: \<open>(raw_trail T) \<Turnstile>asm N\<close>
       using that by auto 
-    then have cons: \<open>consistent_interp (lits_of_l (trail T))\<close> and 
-               sat: \<open>(lits_of_l (trail T)) \<Turnstile>sm N\<close>
-      by (auto simp: that true_annots_true_cls) 
-    have check: \<open>lits_of_l (trail T) \<Turnstile>\<^sub>\<T> P\<close>
+    then have cons: \<open>consistent_interp (lits_of_l (raw_trail T))\<close> and 
+               sat: \<open>(lits_of_l (raw_trail T)) \<Turnstile>sm N\<close>
+      using that apply auto[1]
+      using asm true_annots_true_cls by blast
+    have check: \<open>lits_of_l (raw_trail T) \<Turnstile>\<^sub>\<T> P\<close>
     proof (rule ccontr)
-      assume incons: \<open>\<not> (lits_of_l (trail T) \<Turnstile>\<^sub>\<T> P )\<close>
-      then obtain C where conflict: \<open>trail T \<Turnstile>as CNot C\<close>
+      assume incons: \<open>\<not> (lits_of_l (raw_trail T) \<Turnstile>\<^sub>\<T> P )\<close>
+      then obtain C where conflict: \<open>raw_trail T \<Turnstile>as CNot C\<close>
       and ent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}\<close>
-      and simple: \<open>C \<in> simple_clss (atm_of ` lits_of_l (trail T))\<close>
+      and simple: \<open>C \<in> simple_clss (atm_of ` lits_of_l (raw_trail T))\<close>
         using theory_conflict_trail I2 by blast 
       have \<open>C \<in># simple_clss_theory N\<close>
         unfolding simple_clss_theory_def using simple_clss_mono[OF atms]
         using ent simple simple_clss_theory_finite by auto  
-      then have \<open>lits_of_l (trail T) \<Turnstile> C\<close>
+      then have \<open>lits_of_l (raw_trail T) \<Turnstile> C\<close>
         using I2 by (metis true_annot_def true_annots_def union_iff) 
       then show \<open>False\<close>
-        using consistent_CNot_not local.conflict that true_annots_true_cls by auto
+          using consistent_CNot_not[OF cons] conflict
+          by (auto simp: true_annots_true_cls)
     qed
     have saT: \<open>satisfiable\<^sub>\<T> (set_mset N)\<close>
-    proof -
-      obtain J where check: \<open>J \<Turnstile>\<^sub>\<T> P\<close>
-      and extends: \<open>lits_of_l (trail T) \<subseteq> J\<close>
-      and total: \<open>atm_of ` J = atms_of_mm N\<close>
-      and consistent: \<open>consistent_interp J\<close>
-        using theory_extendable[OF cons atms check] by auto
-      then show ?thesis unfolding satisfiable\<^sub>\<T>_def
-        using sat by (meson true_clss_mono_left)     
-    qed
-    then show ?thesis
-      by (simp add: asm check that)
+      using partial_model_satisfiable\<^sub>\<T> asm atms check cons by blast 
+    then show ?thesis 
+      using I2 asm check saT by blast
   qed
   ultimately show ?thesis
     using H by auto
 qed
 
 (*Not important, just experimenting to match the shape of my dpll\<^sub>\<T>_sound and perhaps factor out
-  some proofs*)
+  some proofs *)
 corollary
   assumes full: \<open>full cdcl_bnb_stgy ([], N, {#}, None) T\<close> and 
       distinct: \<open>distinct_mset_mset N\<close>
-  shows \<open>((trail T) \<Turnstile>asm N \<and> lits_of_l (trail T) \<Turnstile>\<^sub>\<T> P) \<longleftrightarrow> satisfiable\<^sub>\<T> (set_mset N)\<close> (is \<open>?A \<longleftrightarrow> ?B\<close>)
-  sorry
-
+  shows \<open>((raw_trail T) \<Turnstile>asm N \<and> lits_of_l (raw_trail T) \<Turnstile>\<^sub>\<T> P) \<longleftrightarrow> satisfiable\<^sub>\<T> (set_mset N)\<close> (is \<open>?A \<longleftrightarrow> ?B\<close>)
+proof 
+  assume A1: \<open>?A\<close>
+  have atms: \<open>atm_of ` lits_of_l (raw_trail T) \<subseteq> atms_of_mm N\<close>
+    using full_bnb_stgy_atms_subset[OF full distinct] by auto
+  have cons: \<open>consistent_interp (lits_of_l (raw_trail T))\<close>
+    using full_bnb_stgy_invs(2)[OF full distinct] by auto
+  then show \<open>?B\<close>
+    using partial_model_satisfiable\<^sub>\<T> using A1 atms by blast 
+next
+  assume B1: \<open>?B\<close>
+  then show A2: \<open>?A\<close>
+    using cdcl\<^sub>\<T>_sound[OF full distinct] by auto
+qed
 
 end
 
