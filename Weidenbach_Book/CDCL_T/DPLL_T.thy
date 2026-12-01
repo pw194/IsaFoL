@@ -214,7 +214,7 @@ next
     and simple: \<open>(D \<in> simple_clss (atm_of ` (lits_of_l (trail (state\<^sub>\<T> P S)))))\<close>
     using theory_conflict_trail[of \<open>trail (state\<^sub>\<T> P S)\<close> P] state\<^sub>\<T>_trail_equals_state 
     by (auto simp: dpll\<^sub>W_all_inv_def)
-  then have D_thm: \<open>D \<in># simple_clss_theory P (clauses (state\<^sub>\<T> P S))\<close>
+  then have \<open>D \<in># simple_clss_theory P (clauses (state\<^sub>\<T> P S))\<close>
     using simple_clss_trail_in_simple_clss_theory backtrack\<^sub>\<T>.prems by auto 
   then have cls: \<open>D \<in># clauses (state\<^sub>\<T> P S)\<close>
     using atms_of_mm_state\<^sub>\<T>_clauses_equals set_mset_simple_clss_theory by fastforce

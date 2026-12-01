@@ -167,7 +167,7 @@ next
     using inv by auto 
 qed
 
-thm backtrack_snd_empty_not_decided
+
 term lits_of_l
 lemma DPLL_T_step_stuck_conclusive:
   assumes stuck: \<open>DPLL_T_step \<T>_solver (Ms, N) = (Ms, N)\<close>
@@ -246,13 +246,9 @@ proof-
   qed
 qed
 
-thm wf_induct
-thm wf_if_measure_f wf_dpll\<^sub>\<T>
 lemma dpll\<^sub>\<T>_is_wf:
   shows \<open>wf {(S', S). (toS' S', toS' S) \<in> {(T', T). dpll\<^sub>W_all_inv (state\<^sub>\<T> P T) \<and> dpll\<^sub>\<T> P T T'}}\<close>
   using wf_if_measure_f[OF wf_dpll\<^sub>\<T>, of \<open>toS'\<close> P] by auto
-
-thm wf_induct wf_induct_rule
 
 lemma DPLL_T_partial_wf_induct:
   assumes stateS: \<open>S = (Ms, N)\<close> and
@@ -288,7 +284,7 @@ lemma DPLL_T_partial_wf_induct:
   qed
 qed
 
-(*TODO: Refactor*)
+(*TODO (maybe): Refactor*)
 lemma DPLL_T_partial_inv_fix:
   assumes inv: \<open>dpll\<^sub>W_all_inv (state\<^sub>\<T> P (toS Ms N))\<close>
       and run: \<open>DPLL_T_partial \<T>_solver (Ms, N) = (Ms', N')\<close>
@@ -323,5 +319,12 @@ end
 
 (*Code gen test for partial function*)
 export_code DPLL_T_partial in Haskell
+
+(* -Cleanup-
+Theorem list of thms that I found useful here:
+  thm backtrack_snd_empty_not_decided
+  thm wf_if_measure_f wf_dpll\<^sub>\<T>
+  thm wf_induct wf_induct_rule
+*)
 
 end
