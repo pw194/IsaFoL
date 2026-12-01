@@ -1,7 +1,23 @@
 theory CDCL_T
 imports CDCL.CDCL_W CDCL_W_Bound CDCL.CDCL_W_Implementation
 begin
+section \<open>CDCL(\<T>)\<close>
+text 
+\<open>
+  This file offers a simple, experimental formalization of an abstract CDCL(\<T>) calculus.
+  Note that instead of writing the calculus from sratch, we use already existing machinery
+  inside  \<^file>\<open>CDCL_W_Bound.thy\<close>. Further, I try to lift my ideas of my DPLL(\<T>) formalization to
+  CDCL.
+\<close>
 
+subsection \<open>The theory problem locale\<close>
+text 
+\<open>
+  The locale stays the same with one exception. The treatment of the theory, that is our \<open>P\<close>,
+  can not be a free variable as in DPLL(\<T>). In hindsight, fixing it from the start might have been 
+  a good idea. There are two initial ways to handle the \<open>P\<close> that I see, one of which is fixing it 
+  inside the locale. The other idea is discussed later in this file.
+\<close>
 locale theory_context =
   fixes
     P :: \<open>'p\<close> and
@@ -16,6 +32,8 @@ assumes
       I \<Turnstile>\<^sub>\<T> P \<Longrightarrow> \<exists>J. J  \<Turnstile>\<^sub>\<T> P \<and>  I \<subseteq> J \<and> atm_of ` J = atms_of_mm N \<and> consistent_interp J\<close>
 begin
 
+subsection \<open>Theory lemmas\<close>
+text \<open>As before, we define the theory lemmas as an additional clause set\<close>
 definition simple_clss_theory :: \<open>'v clauses \<Rightarrow> 'v clauses\<close> where
   \<open>simple_clss_theory N = mset_set {C \<in> simple_clss (atms_of_mm N). P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}}\<close>
 
@@ -37,12 +55,49 @@ lemma atms_of_mm_simple_clss_theory_subset:
   \<open>atms_of_mm (simple_clss_theory N) \<subseteq> atms_of_mm N\<close>
   by (auto simp: set_mset_simple_clss_theory simple_clss_def atms_of_ms_def)
 
+subsection \<open>State extension\<close>
+text
+\<open>
+  The definition \<open>state\<^sub>\<T>\<close> below us different than from the development of DPLL(\<T>). Here,
+  \<open>state\<^sub>\<T>\<close> stands for the 
+
+    state :: \<open>'st \<Rightarrow> ('v, 'v clause) ann_lits \<times> 'v clauses \<times> 
+                'v clauses \<times> 'v clause option \<times> 'a \<times> 'b\<close>   
+
+  function which, given some abstract state S, should map S to the state
+
+    (M, N, U, D, W, ...) where 
+      \<triangleright> M is our trail
+      \<triangleright> N are the initial clauses
+      \<triangleright> U are the learned clauses
+      \<triangleright> D is the conflict position
+      \<triangleright> W is a weight and
+      \<triangleright> ... indicates additional information that we can encode
+
+  Since I couldn't think of any additional information, I chose unit () for it. 
+  The choice of weight is more interesting, as we could theoretically plug in our \<open>P\<close>
+  here. Since \<open>P\<close> is computed from an input formula \<open>F\<close> however, and does not add anything to the
+  later implementation in code, but merely for the proofs, I decided to not include it and also
+  choose unit for the weight.
+
+  Moreover, initially I chose (\<lambda>S. ()) but added the definition \<open>weight\<^sub>\<T>\<close> because the former caused
+  simp loops due to conflicting_clss lemmas that are declared as simp.
+\<close>
 definition state\<^sub>\<T> where
 \<open>state\<^sub>\<T> S = (raw_trail S, raw_init_clss S, raw_learned_clss S, raw_conflicting S, (), ())\<close>
 
 definition weight\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state \<Rightarrow> unit\<close> where
   \<open>weight\<^sub>\<T> S = ()\<close>
 
+text 
+\<open>
+  The locales of \<^file>\<open>CDCL_W_Bound.thy\<close> express an abstract CDCL calculus that allows to use clauses
+  that are entailed by some external reason (in our case, the theory) and also lazily identify
+  these conflicts. The function \<open>\<lambda>N _. simple_clss_theory N\<close> provides the computation of the set
+  of extra clauses. Here, these clauses are simply our theory lemmas. Moreover, the set is static,
+  where the interface of the calculus would allow us to change it depending on some weight, which
+  I omitted.
+\<close>
 sublocale conflict_driven_clause_learning_with_adding_init_clause_bound\<^sub>W_no_state
   \<open>(=)\<close> \<open>state\<^sub>\<T>\<close> 
   \<open>raw_trail\<close> \<open>raw_init_clss\<close> \<open>raw_learned_clss\<close> \<open>raw_conflicting\<close>
@@ -79,30 +134,8 @@ declare
   state_eq_weight[simp del]
   state_eq_init_clss_abs_state[simp del]
 
-thm full_cdcl_bnb_final_state_conclusive
-thm conflict_opt.simps
-thm abs_state_def
 
-(* Different invariant types
-cdcl\<^sub>W_all_struct_inv:
-  \<triangleright> cdcl\<^sub>W_all_struct_inv S
-  \<triangleright> no_strange_atm S
-  \<triangleright> cdcl\<^sub>W_M_level_inv S
-  \<triangleright> (\<forall>s \<in># learned_clss S. \<not>tautology s)
-  \<triangleright> distinct_cdcl\<^sub>W_state S
-  \<triangleright> cdcl\<^sub>W_conflicting S
-  \<triangleright> all_decomposition_implies_m (clauses S) (get_all_ann_decomposition (trail S))
-  \<triangleright> cdcl\<^sub>W_learned_clause S
-
-definition cdcl_bnb_stgy_inv :: \<open>'st \<Rightarrow> bool\<close> 
-  \<triangleright> conflict_is_false_with_level S \<and> 
-  \<triangleright> no_smaller_confl S
-
-definition cdcl\<^sub>W_learned_clauses_entailed_by_init where 
-  \<triangleright> init_clss S \<Turnstile>psm learned_clss S\<close>
-
-*)
-
+subsection \<open>Satisfiability\<close>
 definition satisfiable\<^sub>\<T> :: \<open>'v clause set \<Rightarrow> bool\<close> where
   \<open>satisfiable\<^sub>\<T> N \<longleftrightarrow>
      (\<exists>I. I \<Turnstile>s N \<and> I \<Turnstile>\<^sub>\<T> P \<and> consistent_interp I \<and> (atm_of ` I) = (atms_of_ms N))\<close>
@@ -154,6 +187,54 @@ lemma theory_conflict_trail:
     using that unfolding true_annots_true_cls by blast
 qed
 
+subsection \<open>Invariants\<close>
+text 
+\<open>
+  Different to DPLL(\<T>) where we had \<open>dpll\<^sub>w_all_inv\<close> as our only invariant, in CDCL we can express
+  many different additional invariants. The following are three of them that I required to state
+  the subsequent lemmas and theoresm that come after it.
+
+\<^term>\<open>cdcl\<^sub>W_all_struct_inv\<close> defined on \<^term>\<open>abs_state\<close>\<open>
+  \<triangleright> no_strange_atm S:    
+    All atoms are in the set of clauses
+  
+  \<triangleright> cdcl\<^sub>W_M_level_inv S: 
+    The trail is consistent and contains no duplicates
+  
+  \<triangleright> (\<forall>s \<in># learned_clss S. \<not>tautology s):
+    We did not learn a tautology
+
+  \<triangleright> distinct_cdcl\<^sub>W_state S:
+    There is no duplicate literal within any clause / the formula (or anywhere else)
+  
+  \<triangleright> cdcl\<^sub>W_conflicting S:
+    The conflict is a clause falsified by the trail and every reason clause is unit 
+    wrt. the trail older than the literal
+  
+  \<triangleright> all_decomposition_implies_m (clauses S) (get_all_ann_decomposition (trail S)):
+    Every non-decision literal in M is a logical consequence of the previous decisions and N
+  
+  \<triangleright> cdcl\<^sub>W_learned_clause S:
+    A conflicting clause is entailed by our clauses and all reasons are part of our clauses
+\<close>
+
+\<^term>\<open>cdcl_bnb_stgy_inv\<close> defined on the abstract state \<^typ>\<open>'st\<close>
+\<open>
+  \<triangleright> conflict_is_false_with_level S:
+    At least one literal of the current level is involved in the conflict
+
+  \<triangleright> no_smaller_confl S
+    No conflict with below some decision (conflicts as early as possible)
+\<close>
+
+\<^term>\<open>cdcl\<^sub>W_learned_clauses_entailed_by_init\<close> defined on the abstract state \<^typ>\<open>'st\<close>
+\<open>
+  \<triangleright> init_clss S \<Turnstile>psm learned_clss S
+    The learned clause is always entailed by the initial clause set, 
+    which in our case contains the lemmas
+\<close>
+\<close>
+
 (*LOOPS without explicit weight definition due to unit: weight_cons_trail*)
 (*[[simp_trace, simp_trace_depth_limit = 3]]*)
 lemma abs_state_helper: \<open>abs_state ([], N, {#}, None) = ([], N + simple_clss_theory N, {#}, None)\<close>
@@ -180,8 +261,7 @@ lemma bnb_stgy_inv_init: \<open>cdcl_bnb_stgy_inv ([], N, {#}, None)\<close>
 lemma learned_clauses_entailed_init: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init (abs_state ([], N, {#}, None))\<close>
   by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init_def)
 
-thm full_cdcl_bnb_final_state_conclusive
-
+subsection \<open>The CDCL(\<T>) rules\<close>
 (*
   Predicates
 
@@ -227,6 +307,10 @@ cdcl_bnb_conflict_opt: \<open>conflict_opt S S' \<Longrightarrow> cdcl_bnb_stgy 
 cdcl_bnb_other': \<open>ocdcl\<^sub>W_o S S' \<Longrightarrow> no_confl_prop_impr S \<Longrightarrow> cdcl_bnb_stgy S S'\<close>
 
 *)
+
+thm full_cdcl_bnb_final_state_conclusive
+thm conflict_opt.simps
+thm abs_state_def
 
 theorem cdcl\<^sub>\<T>_final_state:
   assumes full: \<open>full cdcl_bnb_stgy ([], N, {#}, None) T\<close> and 
