@@ -339,6 +339,53 @@ next
 qed
 
 (*TODO: Termination*)
+fun cdcl\<^sub>\<T>_measure where
+\<open>cdcl\<^sub>\<T>_measure S =
+  [(3::nat) ^ (card (atms_of_mm (init_clss S))) - card (set_mset (learned_clss S)),
+    if conflicting S = None then 1 else 0,
+    if conflicting S = None then card (atms_of_mm (init_clss S)) - length (trail S)
+    else length (trail S)
+    ]\<close>
+
+thm wf_lexn
+thm cdcl\<^sub>W_stgy_step_decreasing
+thm cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure_decreasing
+
+(*Still confusing me: One is the locales own version, one is the "parents" version, they are not the same (for obvious reasons)*)
+thm cdcl\<^sub>W_stgy_step_decreasing cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_stgy_step_decreasing
+
+theorem cdcl_bnb_stgy_step_decreasing:
+  assumes step: \<open>cdcl_bnb_stgy S T\<close> and
+          inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S)\<close> and
+          propa: \<open>no_smaller_propa S\<close>
+  shows \<open>(cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state T), cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state S)) \<in> lexn less_than 3\<close>
+  using assms proof (cases rule: cdcl_bnb_stgy.cases)
+  case cdcl_bnb_conflict
+  then obtain D where 
+         \<open>(conflicting S = None)\<close> and 
+         \<open>D \<in># clauses S\<close> and 
+         \<open>trail S \<Turnstile>as CNot D\<close> and 
+         \<open>T \<sim> update_conflicting (Some D) S\<close>
+    by (elim conflictE)
+  then show ?thesis 
+    by (simp add: lexn3_conv)
+next
+  case cdcl_bnb_propagate
+  then show ?thesis sorry
+next
+  case cdcl_bnb_conflict_opt
+  then obtain C where 
+         \<open>C \<in># conflicting_clss S\<close> and
+         \<open>conflicting S = None\<close> and
+         \<open>trail S \<Turnstile>as CNot C\<close> and
+         \<open>T \<sim> update_conflicting (Some C) (reduce_trail_wrt_clause C S)\<close>
+    by (elim conflict_optE)
+  then show ?thesis
+    by (simp add: lexn3_conv)
+next
+  case cdcl_bnb_other'
+  then show ?thesis sorry
+qed
 
 end
 
