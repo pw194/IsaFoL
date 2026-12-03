@@ -363,12 +363,58 @@ lemma cdcl\<^sub>W_stgy_no_relearned_clause:
     \<open>mark_of (hd_trail T) \<notin># clauses S\<close>
 *)
 
+(*
+(\<And>L D K M1 M2 D' i.
+    CDCL_W_Abstract_State.conflicting (abs_state S) = Some (add_mset L D) \<Longrightarrow>
+    (Decided K # M1, M2) \<in> set (get_all_ann_decomposition (CDCL_W_Abstract_State.trail (abs_state S))) \<Longrightarrow>
+    get_maximum_level (CDCL_W_Abstract_State.trail (abs_state S)) (add_mset L D') = CDCL_W_Abstract_State.backtrack_lvl (abs_state S) \<Longrightarrow>
+    get_level (CDCL_W_Abstract_State.trail (abs_state S)) L = CDCL_W_Abstract_State.backtrack_lvl (abs_state S) \<Longrightarrow>
+    get_maximum_level (CDCL_W_Abstract_State.trail (abs_state S)) D' \<equiv> i \<Longrightarrow>
+    get_level (CDCL_W_Abstract_State.trail (abs_state S)) K = Suc i \<Longrightarrow>
+    D' \<subseteq># D \<Longrightarrow>
+    cdcl\<^sub>W_restart_mset.clauses (abs_state S) \<Turnstile>pm add_mset L D' \<Longrightarrow>
+    T \<sim>m
+    CDCL_W_Abstract_State.cons_trail (Propagated L (add_mset L D'))
+     (cdcl\<^sub>W_restart_mset.reduce_trail_to M1 (CDCL_W_Abstract_State.add_learned_cls (add_mset L D') (CDCL_W_Abstract_State.update_conflicting None (abs_state S))))
+*)
+
 lemma cdcl\<^sub>\<T>_stgy_no_relearned_clause:
   assumes cdcl: \<open>cdcl\<^sub>W_restart_mset.backtrack (abs_state S) T\<close> and
            inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S)\<close> and
        smaller: \<open>no_smaller_propa S\<close>
      shows \<open>mark_of (cdcl\<^sub>W_restart_mset.hd_trail T) \<notin># CDCL_W_Abstract_State.learned_clss (abs_state S)\<close>
-  sorry
+proof (rule ccontr)
+  assume n_dist: \<open>\<not> ?thesis\<close>
+  obtain L D K M1 M2 D' i where
+      confl_S: \<open>CDCL_W_Abstract_State.conflicting (abs_state S) = Some (add_mset L D)\<close> and
+      decomp: \<open>(Decided K # M1, M2) \<in> set (get_all_ann_decomposition (CDCL_W_Abstract_State.trail (abs_state S)))\<close> and
+      lev_L: \<open>get_maximum_level (CDCL_W_Abstract_State.trail (abs_state S)) (add_mset L D') = CDCL_W_Abstract_State.backtrack_lvl (abs_state S)\<close> and
+      max_D_L: \<open>get_level (CDCL_W_Abstract_State.trail (abs_state S)) L = CDCL_W_Abstract_State.backtrack_lvl (abs_state S)\<close> and 
+      i: \<open>get_maximum_level (CDCL_W_Abstract_State.trail (abs_state S)) D' \<equiv> i\<close> and
+      lev_K: \<open>get_level (CDCL_W_Abstract_State.trail (abs_state S)) K = Suc i\<close> and
+      D_D': \<open>D' \<subseteq># D\<close> and
+      \<open>cdcl\<^sub>W_restart_mset.clauses (abs_state S) \<Turnstile>pm add_mset L D'\<close> and
+      T: \<open>T \<sim>m CDCL_W_Abstract_State.cons_trail (Propagated L (add_mset L D')) (cdcl\<^sub>W_restart_mset.reduce_trail_to M1 
+          (CDCL_W_Abstract_State.add_learned_cls (add_mset L D') (CDCL_W_Abstract_State.update_conflicting None (abs_state S))))\<close>
+    using cdcl by (elim cdcl\<^sub>W_restart_mset.backtrackE)
+  obtain M2' where M2': \<open>trail S = (M2' @ M2) @ Decided K # M1\<close>
+    using decomp by auto
+  have inv_T: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv T\<close> 
+      using cdcl inv   
+      by (meson cdcl\<^sub>W_restart_mset.backtrack cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_bj_cdcl\<^sub>W_stgy cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_stgy_cdcl\<^sub>W_all_struct_inv) 
+  have M1_D': \<open>M1 \<Turnstile>as CNot D'\<close>
+    using cdcl\<^sub>W_restart_mset.backtrack_M1_CNot_D'[of \<open>abs_state S\<close> D' \<open>i\<close> K M1 M2 L \<open>add_mset L D\<close> T
+        \<open>Propagated L (add_mset L D')\<close>] inv confl_S decomp i T D_D' lev_K lev_L max_D_L
+    unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_conflicting_def cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def
+    by (auto simp: subset_mset_trans_add_mset)
+  have \<open>undefined_lit M1 L\<close>
+    using inv_T T decomp unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def
+    by (auto simp: defined_lit_map) 
+  moreover have \<open>D' + {#L#} \<in># clauses S\<close>
+    using n_dist T by (auto simp: clauses_def)
+  ultimately show \<open>False\<close> 
+    using smaller M1_D' unfolding no_smaller_propa_def M2' by blast
+qed
 
 find_theorems \<open>[] = CDCL_W_Abstract_State.trail _\<close>
 
@@ -382,7 +428,33 @@ proof -
     by (simp add: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_cdcl\<^sub>W_restart step\<^sub>W) 
   show \<open>?thesis\<close> proof (intro cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure_decreasing[OF step_restart], goal_cases)
     case 1
-    then show ?case sorry
+    then show ?case using step\<^sub>W (*TODO: Clean up as one liner with elim rulesE*)
+    proof (cases rule: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W.cases)
+      case W_propagate
+      then show ?thesis
+        by (elim cdcl\<^sub>W_restart_mset.propagateE; simp add: cdcl\<^sub>W_restart_mset_state_eq_eq) 
+    next
+      case W_conflict
+      then show ?thesis by (elim cdcl\<^sub>W_restart_mset.conflictE; simp add: cdcl\<^sub>W_restart_mset_state_eq_eq)
+    next
+      case W_other
+      then show ?thesis proof (cases rule: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_o.cases)
+        case decide
+        then show ?thesis by (elim cdcl\<^sub>W_restart_mset.decideE; auto simp: cons_trail_state_eq cdcl\<^sub>W_restart_mset_state_eq_eq)
+      next
+        case bj
+        then show ?thesis proof (cases rule: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_bj.cases)
+          case skip
+          then show ?thesis by (elim cdcl\<^sub>W_restart_mset.skipE; simp add: cdcl\<^sub>W_restart_mset_state_eq_eq) 
+        next
+          case resolve
+          then show ?thesis by (elim cdcl\<^sub>W_restart_mset.resolveE; simp add: cdcl\<^sub>W_restart_mset_state_eq_eq) 
+        next
+          case backtrack
+          then show ?thesis by (elim cdcl\<^sub>W_restart_mset.backtrackE; simp add: cdcl\<^sub>W_restart_mset_state_eq_eq) 
+        qed
+      qed
+    qed
   next
     case 2
     then show ?case
@@ -437,6 +509,12 @@ next
     show ?thesis 
       by (rule cdcl\<^sub>\<T>_restart_measure_decreasing[OF step\<^sub>W inv smaller])
 qed
+
+find_theorems \<open>_ \<Longrightarrow> no_smaller_propa _\<close>
+
+lemma
+  \<open>wf {(T, S). cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}\<close>
+  sorry
 
 end
 
