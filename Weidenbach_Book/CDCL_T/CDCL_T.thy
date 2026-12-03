@@ -347,44 +347,95 @@ fun cdcl\<^sub>\<T>_measure where
     else length (trail S)
     ]\<close>
 
-thm wf_lexn
-thm cdcl\<^sub>W_stgy_step_decreasing
-thm cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure_decreasing
 
 (*Still confusing me: One is the locales own version, one is the "parents" version, they are not the same (for obvious reasons)*)
-thm cdcl\<^sub>W_stgy_step_decreasing cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_stgy_step_decreasing
+thm cdcl\<^sub>W_stgy_step_decreasing 
+thm cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_stgy_step_decreasing
+thm cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure_decreasing
+
+(*
+lemma cdcl\<^sub>W_stgy_no_relearned_clause:
+  assumes
+    cdcl: \<open>backtrack S T\<close> and
+    inv: \<open>cdcl\<^sub>W_all_struct_inv S\<close> and
+    smaller: \<open>no_smaller_propa S\<close>
+  shows
+    \<open>mark_of (hd_trail T) \<notin># clauses S\<close>
+*)
+
+lemma cdcl\<^sub>\<T>_stgy_no_relearned_clause:
+  assumes cdcl: \<open>cdcl\<^sub>W_restart_mset.backtrack (abs_state S) T\<close> and
+           inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S)\<close> and
+       smaller: \<open>no_smaller_propa S\<close>
+     shows \<open>mark_of (cdcl\<^sub>W_restart_mset.hd_trail T) \<notin># CDCL_W_Abstract_State.learned_clss (abs_state S)\<close>
+  sorry
+
+find_theorems \<open>[] = CDCL_W_Abstract_State.trail _\<close>
+
+lemma cdcl\<^sub>\<T>_restart_measure_decreasing:
+  assumes step\<^sub>W: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W (abs_state S) (abs_state T)\<close> and
+            inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S)\<close> and
+        smaller: \<open>no_smaller_propa S\<close>
+           shows \<open>(cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state T), cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state S)) \<in> lexn less_than 3\<close>
+proof -
+  have step_restart: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart (abs_state S) (abs_state T)\<close>
+    by (simp add: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_cdcl\<^sub>W_restart step\<^sub>W) 
+  show \<open>?thesis\<close> proof (intro cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure_decreasing[OF step_restart], goal_cases)
+    case 1
+    then show ?case sorry
+  next
+    case 2
+    then show ?case
+      using cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learnel_clss_mono step\<^sub>W by blast 
+  next
+    case (3 S')
+    then show ?case
+      using cdcl\<^sub>\<T>_stgy_no_relearned_clause inv smaller by auto 
+  next
+    case 4
+    then show ?case using inv by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def)
+  next
+    case 5
+    then show ?case using inv by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def)
+  next
+    case 6
+    then show ?case using inv by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def)
+  next
+    case 7
+    then show ?case using inv by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def)
+  next
+    case 8
+    then show ?case using inv by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def)
+  qed
+qed
+
+find_theorems learned_clss _ \<open>(\<subseteq>#)\<close>
 
 theorem cdcl_bnb_stgy_step_decreasing:
   assumes step: \<open>cdcl_bnb_stgy S T\<close> and
           inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S)\<close> and
-          propa: \<open>no_smaller_propa S\<close>
+      smaller: \<open>no_smaller_propa S\<close>
   shows \<open>(cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state T), cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state S)) \<in> lexn less_than 3\<close>
   using assms proof (cases rule: cdcl_bnb_stgy.cases)
   case cdcl_bnb_conflict
-  then obtain D where 
-         \<open>(conflicting S = None)\<close> and 
-         \<open>D \<in># clauses S\<close> and 
-         \<open>trail S \<Turnstile>as CNot D\<close> and 
-         \<open>T \<sim> update_conflicting (Some D) S\<close>
-    by (elim conflictE)
   then show ?thesis 
-    by (simp add: lexn3_conv)
+    by (elim conflictE; simp add: lexn3_conv)
 next
   case cdcl_bnb_propagate
-  then show ?thesis sorry
+  then have step\<^sub>W: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W (abs_state S) (abs_state T)\<close>
+    by (simp add: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W.simps cdcl_bnb_propagate propagate_propagate) 
+  show ?thesis 
+    by (rule cdcl\<^sub>\<T>_restart_measure_decreasing[OF step\<^sub>W inv smaller])
 next
   case cdcl_bnb_conflict_opt
-  then obtain C where 
-         \<open>C \<in># conflicting_clss S\<close> and
-         \<open>conflicting S = None\<close> and
-         \<open>trail S \<Turnstile>as CNot C\<close> and
-         \<open>T \<sim> update_conflicting (Some C) (reduce_trail_wrt_clause C S)\<close>
-    by (elim conflict_optE)
   then show ?thesis
-    by (simp add: lexn3_conv)
+    by (elim conflict_optE; simp add: lexn3_conv)
 next
   case cdcl_bnb_other'
-  then show ?thesis sorry
+    then have step\<^sub>W: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W (abs_state S) (abs_state T)\<close>
+      by (simp add: cdcl\<^sub>W_o_cdcl\<^sub>W_o cdcl\<^sub>W_restart_mset.W_other)  
+    show ?thesis 
+      by (rule cdcl\<^sub>\<T>_restart_measure_decreasing[OF step\<^sub>W inv smaller])
 qed
 
 end
