@@ -66,8 +66,6 @@ obacktrack_rule: \<open>
 *)
 
 
-
-
 (*
 definition do_conflict_step :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st\<close> where
 "do_conflict_step S =
@@ -205,21 +203,19 @@ sublocale conflict_driven_clause_learning\<^sub>\<T>
   theory_entails_clauses theory_check P
   by unfold_locales (auto simp: state\<^sub>\<T>_def state\<^sub>W_ops.additional_info_def)
 
+declare state_simp[simp del]
+
 (*These help as it got a bit tedious to write toS and abs_state everyhwere. Additionally, this
   helps prevent mistakes that are well typed but mean the wrong thing, which I had plenty of
   by accident...*)
+abbreviation all_struct_inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
+  \<open>all_struct_inv\<^sub>\<T> S \<equiv> cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S))\<close>
+
 abbreviation inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
   \<open>inv\<^sub>\<T> S \<equiv> cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S)) \<and> no_smaller_propa (toS S)\<close>
 
 abbreviation stgy_step\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
   \<open>stgy_step\<^sub>\<T> S T \<equiv> cdcl_bnb_stgy (toS S) (toS T)\<close>
-
-(*
-definition \<T>_solver_correct :: \<open>('v literal list \<Rightarrow> bool) \<Rightarrow> 'p \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
-  \<open>\<T>_solver_correct \<T>_solver P N \<longleftrightarrow>
-     (\<forall>Ms. consistent_interp (set Ms) \<longrightarrow> atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N)) \<longrightarrow>
-           (\<T>_solver Ms \<longleftrightarrow> set Ms \<Turnstile>\<^sub>\<T> P))\<close>
-*)
 
 definition \<T>_solver_correct_some :: \<open>('v literal list \<Rightarrow> 'v literal list option) \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
   \<open>\<T>_solver_correct_some \<T>_solver N \<longleftrightarrow> 
@@ -241,19 +237,66 @@ lemma do_conflict_step\<^sub>_stgy\<^sub>\<T>: \<open>do_conflict_step S \<noteq
 lemma do_propagate_step_stgy\<^sub>\<T>: \<open>do_propagate_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_propagate_step S)\<close>
   by (simp add: cdcl_bnb_stgy.simps do_propagate_step)
 
-lemma do_skip_step_stgy\<^sub>\<T>: \<open>do_skip_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_skip_step S)\<close>
-  using cdcl\<^sub>W_bj_cdcl\<^sub>W_stgy cdcl_bnb_bj.skip cdcl_bnb_conflict cdcl_bnb_other' cdcl_bnb_propagate local.cdcl\<^sub>W_bj.skip local.cdcl\<^sub>W_stgy.simps no_confl_prop_impr.simps ocdcl\<^sub>W_o.bj by (metis do_skip_step)
-
+lemma do_skip_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> do_skip_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_skip_step S)\<close>
+  by (simp add: cdcl_bnb_bj.simps cdcl_bnb_stgy.simps do_skip_step ocdcl\<^sub>W_o.simps)
+  
 thm do_resolve_step
-lemma do_resolve_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> inv\<^sub>\<T> S \<Longrightarrow> do_resolve_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_resolve_step S)\<close>
-  sorry
+lemma do_resolve_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> all_struct_inv\<^sub>\<T> S \<Longrightarrow> do_resolve_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_resolve_step S)\<close>
+proof (induction S rule: do_resolve_step.induct)
+  case (1 L C M N U D)
+  have
+    "- L \<in> set D" and
+    M: "maximum_level_code (remove1 (-L) D) (Propagated L C # M) = count_decided M"
+    using 1(3) by (cases "mset D - {#- L#} = {#}",
+        auto dest!: get_maximum_level_exists_lit_of_max_level[of _ "Propagated L C # M"]
+        split: if_split_asm)+
+  have "every_mark_is_a_conflict (toS (Propagated L C # M, N, U, Some D))"
+    using 1(2) unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def
+     cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_conflicting_def by simp
+  then have "L \<in> set C" by fastforce
+  then obtain C' where C: "mset C = add_mset L C'"
+    by (metis in_multiset_in_set insert_DiffM)
+  obtain D' where D: "mset D = add_mset (-L) D'"
+    using \<open>- L \<in> set D\<close> by (metis in_multiset_in_set insert_DiffM)
+  have D'L:  "D' + {#- L#} - {#-L#} = D'" by (auto simp add: multiset_eq_iff)
+  have CL: "mset C - {#L#} + {#L#} = mset C" using \<open>L \<in> set C\<close> by (auto simp add: multiset_eq_iff)
+  have "get_maximum_level (Propagated L (C' + {#L#}) # map convert M) D' = count_decided M"
+    using M[simplified] unfolding maximum_level_code_eq_get_maximum_level C[symmetric] CL
+    by (metis D D'L \<open>add_mset L C' = mset C\<close> add_single_right_eq_add_mset convert.simps(1)
+        get_maximum_level_map_convert list.simps(9))
+  then have
+    "resolve
+     (map convert (Propagated L C # M), mset `# mset N, mset `# mset U, Some (mset D))
+     (map convert M, mset `# mset N, mset `# mset U,
+       Some (((mset D - {#-L#}) \<union># (mset C - {#L#}))))"
+  unfolding resolve.simps
+  by (simp add: C D)
+  moreover have
+    "(map convert (Propagated L C # M), mset `# mset N, mset `# mset U, Some (mset D))
+     = toS (Propagated L C # M, N, U, Some D)"
+    by auto
+  moreover
+    have "distinct_mset (mset C)" and "distinct_mset (mset D)"
+      using 1(2) unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def 
+        cdcl\<^sub>W_restart_mset.distinct_cdcl\<^sub>W_state_def 
+        by auto
+    then have "(mset C - {#L#}) \<union># (mset D - {#- L#}) =
+      remdups_mset (mset C - {#L#} + (mset D - {#- L#}))"
+      by (auto simp: distinct_mset_rempdups_union_mset)
+    then have "(map convert M, mset `# mset N, mset `# mset U,
+    Some ((mset D - {#- L#}) \<union># (mset C - {#L#})))
+    = toS (do_resolve_step (Propagated L C # M, N, U, Some D))"
+    using \<open>- L \<in> set D\<close> M by (auto simp: ac_simps)
+  ultimately show ?case
+    using "1.prems"(1) cdcl_bnb_bj.resolve cdcl_bnb_other' ocdcl\<^sub>W_o.bj by metis
+qed auto
 
 (*TODO Backtrack*)
 thm do_backtrack_step
-lemma do_backtrack_step\<^sub>\<T>: \<open>do_backtrack_step S \<noteq> S \<Longrightarrow> cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S)) \<Longrightarrow> obacktrack (toS S) (toS (do_backtrack_step S))\<close>
+lemma do_backtrack_step\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> all_struct_inv\<^sub>\<T> S \<Longrightarrow> do_backtrack_step S \<noteq> S \<Longrightarrow> obacktrack (toS S) (toS (do_backtrack_step S))\<close>
   sorry
 
-lemma do_backtrack_step_stgy\<^sub>\<T>: \<open>do_backtrack_step S \<noteq> S \<Longrightarrow> no_confl_prop_impr (toS S) \<Longrightarrow> cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S)) \<Longrightarrow> cdcl_bnb_stgy (toS S) (toS (do_backtrack_step S))\<close>
+lemma do_backtrack_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> all_struct_inv\<^sub>\<T> S \<Longrightarrow> do_backtrack_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_backtrack_step S)\<close>
   by (simp add: cdcl_bnb_bj.backtrack cdcl_bnb_stgy.simps do_backtrack_step\<^sub>\<T> ocdcl\<^sub>W_o.bj)
 
 (*Backtrack end*)
@@ -262,12 +305,10 @@ lemma do_decide_step\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightar
   by (simp add: cdcl_bnb_stgy.simps do_decide_step ocdcl\<^sub>W_o.simps)
 
 (*TODO conflict_opt*)
-
+lemma conflict_opt_lemmas_here: \<open>True\<close> by auto
 (*conflict_opt end*)
 thm do_cdcl_step
 
 end
-  
-(*declare state_simp[simp del]*)
 
 end
