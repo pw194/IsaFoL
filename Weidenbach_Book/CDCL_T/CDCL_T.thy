@@ -512,10 +512,29 @@ qed
 
 find_theorems \<open>_ \<Longrightarrow> no_smaller_propa _\<close>
 
-lemma
-  \<open>wf {(T, S). cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}\<close>
-  sorry
+thm wf_lexn
+thm wf_less_than
+thm wf_inv_image
+thm wf_subset
 
+lemma cdcl\<^sub>\<T>_termination:
+  \<open>wf {(T, S). cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}\<close>
+proof -
+  have \<open>wf {(T, S). (cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state T), cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state S)) \<in> lexn less_than 3}\<close>
+    by (simp add: wf_lexn wf_if_measure_f) 
+  then show ?thesis 
+  proof (rule wf_subset)
+    show \<open>{(T, S). cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}
+    \<subseteq> {(T, S). (cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state T), cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state S)) \<in> lexn less_than 3}\<close> (is \<open>?A \<subseteq> ?B\<close>)
+    proof
+      fix x
+      assume \<open>x \<in> ?A\<close>
+      then show \<open>x \<in> ?B\<close>
+        using cdcl_bnb_stgy_step_decreasing by force
+    qed
+  qed
+qed
+        
 end
 
 end
