@@ -2,6 +2,10 @@ theory CDCL_T_Implementation
   imports CDCL_T CDCL.CDCL_W_Implementation
 begin
 
+(*TODO: Move*)
+lemma set_lit_of_is_lits_of_l: \<open>set (map lit_of Ms) = lits_of_l Ms\<close> 
+  by (simp add: lits_of_def)
+
 type_synonym 'v cdcl\<^sub>\<T>_state = \<open>'v cdcl\<^sub>W_restart_state_inv_st\<close>
 
 (*
@@ -44,11 +48,6 @@ definition do_conflict_opt_step :: \<open>('v literal list \<Rightarrow> 'v lite
                             None \<Rightarrow> S)
     | S \<Rightarrow> S)\<close>
 
-definition do_cdcl\<^sub>\<T>_step where
-  \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = 
-    do_if_not_equal [do_conflict_step, do_propagate_step, do_skip_step, do_resolve_step,
-    do_backtrack_step, do_decide_step, do_conflict_opt_step \<T>_solver]\<close>
-
 (*I set the weight and additional information to unit (the weight must be forced to unit
   anyways, due to how I set up the locale)*)
 definition state\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state \<Rightarrow>
@@ -90,19 +89,34 @@ abbreviation inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rig
 abbreviation stgy_step\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
   \<open>stgy_step\<^sub>\<T> S T \<equiv> cdcl_bnb_stgy (toS S) (toS T)\<close>
 
-definition \<T>_solver_correct_some :: \<open>('v literal list \<Rightarrow> 'v literal list option) \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
-  \<open>\<T>_solver_correct_some \<T>_solver N \<longleftrightarrow> 
-         (\<forall>Ms \<mu>. consistent_interp (set Ms) 
-             \<longrightarrow> atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N)) 
-             \<longrightarrow> \<T>_solver Ms = Some \<mu>
-             \<longrightarrow> (set \<mu> \<subseteq> set Ms) \<and> \<not>(set \<mu> \<Turnstile>\<^sub>\<T> P))\<close>
-
-definition \<T>_solver_correct_none :: \<open>('v literal list \<Rightarrow> 'v literal list option) \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
-  \<open>\<T>_solver_correct_none \<T>_solver N \<longleftrightarrow> 
+(*I let the \<T>_solver return a \<T>-inconsistent subset of the trail now, I could also already let it
+  return a clause but I am not sure which approach is better yet, so I went with what I would do
+  on paper for now, I can still change it later on
+*)
+definition \<T>_solver_correct :: \<open>('v literal list \<Rightarrow> 'v literal list option) \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
+  \<open>\<T>_solver_correct \<T>_solver N \<longleftrightarrow>
          (\<forall>Ms. consistent_interp (set Ms) 
              \<longrightarrow> atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N)) 
-             \<longrightarrow> \<T>_solver Ms = None
-             \<longrightarrow> (set Ms) \<Turnstile>\<^sub>\<T> P)\<close>
+             \<longrightarrow> (case \<T>_solver Ms of None \<Rightarrow> (set Ms) \<Turnstile>\<^sub>\<T> P |
+                    Some \<mu> \<Rightarrow> (set \<mu> \<subseteq> set Ms) 
+                               \<and> \<not>(set \<mu> \<Turnstile>\<^sub>\<T> P) 
+                               \<and> (P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<mu>)) #})))\<close>
+
+lemma \<T>_solver_correctD1: 
+  assumes \<open>\<T>_solver_correct \<T>_solver N\<close> and
+          \<open>consistent_interp (set Ms)\<close> and
+          \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N))\<close> and
+          \<open>\<T>_solver Ms = None\<close>
+        shows \<open>(set Ms) \<Turnstile>\<^sub>\<T> P\<close>
+  using assms by (auto simp: \<T>_solver_correct_def)
+
+lemma \<T>_solver_correctD2: 
+  assumes \<open>\<T>_solver_correct \<T>_solver N\<close> and
+          \<open>consistent_interp (set Ms)\<close> and
+          \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N))\<close> and
+          \<open>\<T>_solver Ms = Some \<mu>\<close>
+        shows \<open>(set \<mu> \<subseteq> set Ms) \<and> \<not>(set \<mu> \<Turnstile>\<^sub>\<T> P) \<and> (P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<mu>)) #})\<close>
+  using assms \<T>_solver_correct_def by fastforce
 
 lemma do_conflict_step\<^sub>_stgy\<^sub>\<T>: \<open>do_conflict_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_conflict_step S)\<close>
   by (simp add: cdcl_bnb_stgy.simps do_conflict_step)
@@ -243,12 +257,105 @@ qed
 lemma do_backtrack_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> all_struct_inv\<^sub>\<T> S \<Longrightarrow> do_backtrack_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_backtrack_step S)\<close>
   by (simp add: cdcl_bnb_bj.backtrack cdcl_bnb_stgy.simps do_backtrack_step\<^sub>\<T> ocdcl\<^sub>W_o.bj)
 
-lemma do_decide_step\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> do_decide_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_decide_step S)\<close>
+lemma do_decide_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> do_decide_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_decide_step S)\<close>
   by (simp add: cdcl_bnb_stgy.simps do_decide_step ocdcl\<^sub>W_o.simps)
 
 (*TODO conflict_opt*)
-lemma conflict_opt_lemmas_here: \<open>True\<close> by auto
-(*conflict_opt end*)
+(*
+inductive conflict_opt :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> for S T :: 'st where
+conflict_opt_rule:
+  \<open>conflict_opt S T\<close>
+  if
+    \<open>C \<in># conflicting_clss S\<close>
+    \<open>conflicting S = None\<close>
+    \<open>trail S \<Turnstile>as CNot C\<close>
+    \<open>T \<sim> update_conflicting (Some C) (reduce_trail_wrt_clause C S)\<close>
+*)
+
+lemma do_conflict_opt_step\<^sub>\<T>:
+  assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
+          conf_opt: \<open>(do_conflict_opt_step \<T>_solver S) \<noteq> S\<close> and
+          solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
+  shows \<open>conflict_opt (toS S) (toS (do_conflict_opt_step \<T>_solver S))\<close>
+proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
+  case (1 M N U E)
+  then have no_conf: \<open>E = None\<close> by auto 
+  have init_N: \<open>(raw_init_clss S) = N\<close> 
+    using 1 by auto
+  have init_N': \<open>raw_init_clss (toS S) = mset (map mset N)\<close>
+    using 1 init_clss.simps by auto
+  have init_M: \<open>lits_of_l (trail (abs_state (toS S))) = (set (map lit_of M))\<close>
+    using 1 unfolding abs_state_def apply simp
+    by (metis lits_of_def lits_of_map_convert trail.simps) 
+  show ?case proof (cases \<open>\<T>_solver (map lit_of M)\<close>)
+    case None
+    then have \<open>(do_conflict_opt_step \<T>_solver S) = S\<close> using 1 by (auto simp: do_conflict_opt_step_def)
+    then show ?thesis using conf_opt by auto 
+  next
+    case (Some \<mu>)
+    let ?D = \<open>mset (remdups (map uminus \<mu>))\<close>
+    let ?mD = \<open>{# ?D #}\<close>
+
+    (*Obtain the \<T>_solver correctness conclusion*)
+    have \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv (abs_state (toS S))\<close>
+      using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def by auto
+    then have cons: \<open>consistent_interp (set (map lit_of M))\<close>
+      using inv init_M unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def by auto 
+    have \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (abs_state (toS S))\<close>
+      using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def by auto
+    then have atms: \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (mset (map mset N))\<close>
+      using init_M unfolding cdcl\<^sub>W_restart_mset.no_strange_atm_def
+      using \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (abs_state (toS S))\<close> init_N' no_strange_atm_decomp(4) 
+            no_strange_atm_no_strange_atm trail_trail by metis
+    have sub: \<open>set \<mu> \<subseteq> (lits_of_l M)\<close> and inc: \<open>\<not> set \<mu> \<Turnstile>\<^sub>\<T> P\<close> and tent:\<open>P \<Turnstile>\<^sub>\<T>\<^sub>s ?mD\<close>
+      using Some \<T>_solver_correctD2[OF solver] atms cons init_N set_lit_of_is_lits_of_l
+      by blast+ 
+
+    (*We need ?D to be in our theory lemmas*)
+    have 1: \<open>atms_of ?D \<subseteq> atms_of_mm (raw_init_clss (toS S))\<close>
+      using atms init_N' set_lit_of_is_lits_of_l sub by fastforce
+    have 2: \<open>distinct_mset ?D\<close>
+      by auto
+    have 3: \<open>\<not>tautology ?D\<close>
+      using sub cons
+      by (metis consistent_interp_def consistent_interp_subset consistent_interp_tautology in_image_uminus_uminus list.set_map lits_of_def set_remdups) 
+    have \<open>?D \<in># conflicting_clss (toS S)\<close> 
+      unfolding conflicting_clss_def weight\<^sub>\<T>_def theory_entailed_clauses_def set_mset_simple_clss_theory simple_clss_def 
+      using 1 2 3 tent by auto 
+
+    (*TODO: To more proofs here, including the cut proof...*)
+
+    (*Finally, we can perform the conflict_opt_rule step*)
+    show ?thesis using conflict_opt_rule[of ?D \<open>toS S\<close> \<open>(toS (do_conflict_opt_step \<T>_solver S))\<close>] sorry
+  qed
+next
+  case (2 M N U E C)
+  then show ?case using conf_opt by (auto simp: do_conflict_opt_step_def)
+qed
+
+lemma do_conflict_opt_step_stgy\<^sub>\<T>: \<open>all_struct_inv\<^sub>\<T> S \<Longrightarrow> \<T>_solver_correct \<T>_solver (raw_init_clss S) 
+      \<Longrightarrow> (do_conflict_opt_step \<T>_solver S) \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_conflict_opt_step \<T>_solver S)\<close>
+  using cdcl_bnb_conflict_opt do_conflict_opt_step\<^sub>\<T> by auto
+
+definition do_cdcl\<^sub>\<T>_step where
+  \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = 
+    do_if_not_equal [do_conflict_step, do_propagate_step, do_skip_step, do_resolve_step,
+    do_backtrack_step, do_decide_step, do_conflict_opt_step \<T>_solver] S\<close>
+
+thm do_cdcl_step
+lemma do_cdcl\<^sub>\<T>_step_stgy:
+  assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
+       solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close> and
+         step: \<open>(do_cdcl\<^sub>\<T>_step \<T>_solver S) \<noteq> S\<close>
+       shows \<open>stgy_step\<^sub>\<T> S (do_cdcl\<^sub>\<T>_step \<T>_solver S)\<close>
+    using assms
+    by (auto simp: do_cdcl\<^sub>\<T>_step_def Let_def
+      do_conflict_step\<^sub>_stgy\<^sub>\<T> do_propagate_step_stgy\<^sub>\<T> do_skip_step_stgy\<^sub>\<T>
+      do_resolve_step_stgy\<^sub>\<T> do_conflict_opt_step_stgy\<^sub>\<T> do_backtrack_step_stgy\<^sub>\<T>
+      do_decide_step_stgy\<^sub>\<T> do_conflict_step_no_step do_propagate_step_no_step
+      cdcl_bnb_stgy.intros ocdcl\<^sub>W_o.intros)
+
+(*TODO: no step lemma*)
 
 end
 
