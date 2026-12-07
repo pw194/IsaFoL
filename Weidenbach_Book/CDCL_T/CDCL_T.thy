@@ -177,10 +177,6 @@ sublocale conflict_driven_clause_learning_with_adding_init_clause_bound\<^sub>W_
 
 (*----------------------------------------Proofs--------------------------------------------------*)
 
-thm full_cdcl_bnb_final_state_conclusive
-thm conflict_opt.simps
-thm abs_state_def
-
 lemma abs_state_helper: \<open>abs_state (init_state N) = ([], N + simple_clss_theory N , {#}, None)\<close>
   by (auto simp: abs_state_def conflicting_clss_def theory_entailed_clauses_def)
 
@@ -338,47 +334,6 @@ next
     using cdcl\<^sub>\<T>_sound[OF full distinct] by auto
 qed
 
-(*TODO: Termination*)
-(*TODO DELETE*)
-fun cdcl\<^sub>\<T>_measure where
-\<open>cdcl\<^sub>\<T>_measure S =
-  [(3::nat) ^ (card (atms_of_mm (init_clss S))) - card (set_mset (learned_clss S)),
-    if conflicting S = None then 1 else 0,
-    if conflicting S = None then card (atms_of_mm (init_clss S)) - length (trail S)
-    else length (trail S)
-    ]\<close>
-
-
-(*Still confusing me: One is the locales own version, one is the "parents" version*)
-thm cdcl\<^sub>W_stgy_step_decreasing 
-thm cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_stgy_step_decreasing
-thm cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure_decreasing
-
-(*
-lemma cdcl\<^sub>W_stgy_no_relearned_clause:
-  assumes
-    cdcl: \<open>backtrack S T\<close> and
-    inv: \<open>cdcl\<^sub>W_all_struct_inv S\<close> and
-    smaller: \<open>no_smaller_propa S\<close>
-  shows
-    \<open>mark_of (hd_trail T) \<notin># clauses S\<close>
-*)
-
-(*
-(\<And>L D K M1 M2 D' i.
-    CDCL_W_Abstract_State.conflicting (abs_state S) = Some (add_mset L D) \<Longrightarrow>
-    (Decided K # M1, M2) \<in> set (get_all_ann_decomposition (CDCL_W_Abstract_State.trail (abs_state S))) \<Longrightarrow>
-    get_maximum_level (CDCL_W_Abstract_State.trail (abs_state S)) (add_mset L D') = CDCL_W_Abstract_State.backtrack_lvl (abs_state S) \<Longrightarrow>
-    get_level (CDCL_W_Abstract_State.trail (abs_state S)) L = CDCL_W_Abstract_State.backtrack_lvl (abs_state S) \<Longrightarrow>
-    get_maximum_level (CDCL_W_Abstract_State.trail (abs_state S)) D' \<equiv> i \<Longrightarrow>
-    get_level (CDCL_W_Abstract_State.trail (abs_state S)) K = Suc i \<Longrightarrow>
-    D' \<subseteq># D \<Longrightarrow>
-    cdcl\<^sub>W_restart_mset.clauses (abs_state S) \<Turnstile>pm add_mset L D' \<Longrightarrow>
-    T \<sim>m
-    CDCL_W_Abstract_State.cons_trail (Propagated L (add_mset L D'))
-     (cdcl\<^sub>W_restart_mset.reduce_trail_to M1 (CDCL_W_Abstract_State.add_learned_cls (add_mset L D') (CDCL_W_Abstract_State.update_conflicting None (abs_state S))))
-*)
-
 lemma cdcl\<^sub>\<T>_stgy_no_relearned_clause:
   assumes cdcl: \<open>cdcl\<^sub>W_restart_mset.backtrack (abs_state S) T\<close> and
            inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S)\<close> and
@@ -417,8 +372,6 @@ proof (rule ccontr)
     using smaller M1_D' unfolding no_smaller_propa_def M2' by blast
 qed
 
-find_theorems \<open>[] = CDCL_W_Abstract_State.trail _\<close>
-
 lemma cdcl\<^sub>\<T>_restart_measure_decreasing:
   assumes step\<^sub>W: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W (abs_state S) (abs_state T)\<close> and
             inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S)\<close> and
@@ -429,8 +382,7 @@ proof -
     by (simp add: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_cdcl\<^sub>W_restart step\<^sub>W) 
   show \<open>?thesis\<close> proof (intro cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure_decreasing[OF step_restart], goal_cases)
     case 1
-    then show ?case using step\<^sub>W (*TODO: Clean up as one liner with elim rulesE*)
-      thm cdcl\<^sub>W_restart_all_rules_induct
+    then show ?case using step\<^sub>W
     proof (cases)
       case W_propagate
       then show ?thesis
@@ -440,22 +392,10 @@ proof -
       then show ?thesis by (elim cdcl\<^sub>W_restart_mset.conflictE; simp add: cdcl\<^sub>W_restart_mset_state_eq_eq)
     next
       case W_other
-      then show ?thesis proof (cases rule: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_o.cases)
-        case decide
-        then show ?thesis by (elim cdcl\<^sub>W_restart_mset.decideE; auto simp: cons_trail_state_eq cdcl\<^sub>W_restart_mset_state_eq_eq)
-      next
-        case bj
-        then show ?thesis proof (cases rule: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_bj.cases)
-          case skip
-          then show ?thesis by (elim cdcl\<^sub>W_restart_mset.skipE; simp add: cdcl\<^sub>W_restart_mset_state_eq_eq) 
-        next
-          case resolve
-          then show ?thesis by (elim cdcl\<^sub>W_restart_mset.resolveE; simp add: cdcl\<^sub>W_restart_mset_state_eq_eq) 
-        next
-          case backtrack
-          then show ?thesis by (elim cdcl\<^sub>W_restart_mset.backtrackE; simp add: cdcl\<^sub>W_restart_mset_state_eq_eq) 
-        qed
-      qed
+      then show ?thesis
+        by (cases rule: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_o_rule_cases;
+            elim cdcl\<^sub>W_restart_mset.rulesE;
+            auto simp: cons_trail_state_eq cdcl\<^sub>W_restart_mset_state_eq_eq cdcl\<^sub>W_restart_mset_state)
     qed
   next
     case 2
@@ -482,8 +422,6 @@ proof -
     then show ?case using inv by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def)
   qed
 qed
-
-find_theorems learned_clss _ \<open>(\<subseteq>#)\<close>
 
 theorem cdcl_bnb_stgy_step_decreasing:
   assumes step: \<open>cdcl_bnb_stgy S T\<close> and
@@ -535,16 +473,9 @@ proof -
   qed
 qed
 
-
-(*TODO (maybe): move*)
-(*no_smaller_propa preservation (needed for implementation termination and wf_induction*)
 lemma no_smaller_propa_update_conflicting: \<open>no_smaller_propa S \<Longrightarrow> no_smaller_propa (update_conflicting (Some C) (reduce_trail_wrt_clause C S))\<close>
   using clauses_update_conflicting no_smaller_propa_def reduce_trail_wrt_clause_simps(4) 
         trail_reduce_trail_wrt_clause_decomp trail_update_conflicting by metis
-  
-
-find_theorems \<open>_ \<Longrightarrow> no_smaller_propa _\<close>
-
 
 lemma cdcl_bnb_stgy_no_smaller_propa:
   assumes step: \<open>cdcl_bnb_stgy S T\<close> and

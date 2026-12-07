@@ -240,39 +240,6 @@ lemma do_backtrack_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Lon
 lemma do_decide_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> do_decide_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_decide_step S)\<close>
   by (simp add: cdcl_bnb_stgy.simps do_decide_step ocdcl\<^sub>W_o.simps)
 
-(*TODO conflict_opt*)
-(*
-inductive conflict_opt :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> for S T :: 'st where
-conflict_opt_rule:
-  \<open>conflict_opt S T\<close>
-  if
-    \<open>C \<in># conflicting_clss S\<close>
-    \<open>conflicting S = None\<close>
-    \<open>trail S \<Turnstile>as CNot C\<close>
-    \<open>T \<sim> update_conflicting (Some C) (reduce_trail_wrt_clause C S)\<close>
-*)
-
-(*
-fun (in state\<^sub>W) cut_trail_wrt_clause where
-"cut_trail_wrt_clause C [] S = S" |
-"cut_trail_wrt_clause C (Decided L # M) S =
-  (if -L \<in># C then S
-    else cut_trail_wrt_clause C M (tl_trail S))" |
-"cut_trail_wrt_clause C (Propagated L _ # M) S =
-  (if -L \<in># C then S
-    else cut_trail_wrt_clause C M (tl_trail S))"
-
-definition (in state\<^sub>W) reduce_trail_wrt_clause :: "'v clause \<Rightarrow> 'st \<Rightarrow> 'st" where
-"reduce_trail_wrt_clause C S = update_conflicting (Some C) (cut_trail_wrt_clause C (trail S) S)"
-*)
-
-(*
-fun cut_trail_wrt_clause_impl where
-  \<open>cut_trail_wrt_clause_impl C [] = []\<close> |
-  \<open>cut_trail_wrt_clause_impl C (Decided L # M) = (if -L \<in> C then (Decided L # M) else cut_trail_wrt_clause_impl C M)\<close> |
-  \<open>cut_trail_wrt_clause_impl C (Propagated L D # M) = (if -L \<in> C then (Propagated L D # M) else cut_trail_wrt_clause_impl C M)\<close>
-*)
-
 lemma cut_toS_commute: \<open>(toS ((cut_trail_wrt_clause_impl (set C) M), N, U, E)) = (cut_trail_wrt_clause (mset C) (map convert M) (toS (M, N, U, E)))\<close>
 proof (induction M)
   case Nil
