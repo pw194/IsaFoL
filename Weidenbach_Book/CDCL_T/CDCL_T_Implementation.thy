@@ -8,31 +8,6 @@ lemma set_lit_of_is_lits_of_l: \<open>set (map lit_of Ms) = lits_of_l Ms\<close>
 
 type_synonym 'v cdcl\<^sub>\<T>_state = \<open>'v cdcl\<^sub>W_restart_state_inv_st\<close>
 
-(*
-definition do_conflict_step :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st\<close> where
-"do_conflict_step S =
-  (case S of
-    (M, N, U, None) \<Rightarrow>
-      (case find_conflict M (N @ U) of
-        Some a \<Rightarrow> (M, N, U, Some a)
-      | None \<Rightarrow> (M, N, U, None))
-  | S \<Rightarrow> S)"
-*)
-term \<open>reduce_trail_wrt_clause\<close>
-term \<open>cut_trail_wrt_clause\<close>
-(*
-fun (in state\<^sub>W) cut_trail_wrt_clause where
-"cut_trail_wrt_clause C [] S = S" |
-"cut_trail_wrt_clause C (Decided L # M) S =
-  (if -L \<in># C then S
-    else cut_trail_wrt_clause C M (tl_trail S))" |
-"cut_trail_wrt_clause C (Propagated L _ # M) S =
-  (if -L \<in># C then S
-    else cut_trail_wrt_clause C M (tl_trail S))"
-
-definition (in state\<^sub>W) reduce_trail_wrt_clause :: "'v clause \<Rightarrow> 'st \<Rightarrow> 'st" where
-"reduce_trail_wrt_clause C S = update_conflicting (Some C) (cut_trail_wrt_clause C (trail S) S)"
-*)
 
 fun cut_trail_wrt_clause_impl where
   \<open>cut_trail_wrt_clause_impl C [] = []\<close> |
@@ -47,11 +22,6 @@ definition do_conflict_opt_step :: \<open>('v literal list \<Rightarrow> 'v lite
                                       in (cut_trail_wrt_clause_impl (set D) M, N, U, Some D)) |
                             None \<Rightarrow> S)
     | S \<Rightarrow> S)\<close>
-
-(*
-toS (do_conflict_opt_step \<T>_solver S) = raw_update_conflicting (Some (mset (remdups (map uminus \<eta>)))) (reduce_trail_wrt_clause (mset (remdups (map uminus \<eta>))) (toS S))
-*)
-
 
 (*I set the weight and additional information to unit (the weight must be forced to unit
   anyways, due to how I set up the locale)*)
@@ -282,6 +252,56 @@ conflict_opt_rule:
     \<open>T \<sim> update_conflicting (Some C) (reduce_trail_wrt_clause C S)\<close>
 *)
 
+(*
+fun (in state\<^sub>W) cut_trail_wrt_clause where
+"cut_trail_wrt_clause C [] S = S" |
+"cut_trail_wrt_clause C (Decided L # M) S =
+  (if -L \<in># C then S
+    else cut_trail_wrt_clause C M (tl_trail S))" |
+"cut_trail_wrt_clause C (Propagated L _ # M) S =
+  (if -L \<in># C then S
+    else cut_trail_wrt_clause C M (tl_trail S))"
+
+definition (in state\<^sub>W) reduce_trail_wrt_clause :: "'v clause \<Rightarrow> 'st \<Rightarrow> 'st" where
+"reduce_trail_wrt_clause C S = update_conflicting (Some C) (cut_trail_wrt_clause C (trail S) S)"
+*)
+
+(*
+fun cut_trail_wrt_clause_impl where
+  \<open>cut_trail_wrt_clause_impl C [] = []\<close> |
+  \<open>cut_trail_wrt_clause_impl C (Decided L # M) = (if -L \<in> C then (Decided L # M) else cut_trail_wrt_clause_impl C M)\<close> |
+  \<open>cut_trail_wrt_clause_impl C (Propagated L D # M) = (if -L \<in> C then (Propagated L D # M) else cut_trail_wrt_clause_impl C M)\<close>
+*)
+
+lemma cut_test: \<open>(toS ((cut_trail_wrt_clause_impl (set C) M), N, U, E)) = (cut_trail_wrt_clause (mset C) (map convert M) (toS (M, N, U, E)))\<close>
+proof (induction M)
+  case Nil
+  then show ?case by auto
+next
+  case (Cons Lit M)
+  then show ?case proof (cases \<open>Lit\<close>)
+    case (Decided L)
+    then show ?thesis proof (cases \<open>- L \<in> (set C)\<close>)
+      case True
+      then show ?thesis
+        using Decided by auto 
+    next
+      case False
+      then show ?thesis
+        using Decided Cons by auto 
+    qed
+  next
+    case (Propagated L D)
+    then show ?thesis proof (cases \<open>-L \<in> (set C)\<close>)
+      case True
+      then show ?thesis using Propagated by auto
+    next
+      case False
+      then show ?thesis using Propagated Cons by auto
+    qed
+  qed
+qed
+
 lemma do_conflict_opt_step\<^sub>\<T>:
   assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
           conf_opt: \<open>(do_conflict_opt_step \<T>_solver S) \<noteq> S\<close> and
@@ -289,13 +309,10 @@ lemma do_conflict_opt_step\<^sub>\<T>:
   shows \<open>conflict_opt (toS S) (toS (do_conflict_opt_step \<T>_solver S))\<close>
 proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
   case (1 M N U E)
-  then have no_conf: \<open>E = None\<close> by auto 
-  have init_N: \<open>(raw_init_clss S) = N\<close> 
+  have init: \<open>(raw_trail S, raw_init_clss S, raw_learned_clss S, raw_conflicting S) = (M, N, U, None)\<close>
     using 1 by auto
-  have init_N': \<open>raw_init_clss (toS S) = mset (map mset N)\<close>
-    using 1 init_clss.simps by auto
-  have init_M: \<open>raw_trail S = M\<close> 
-    using 1 by auto
+  have init': \<open>(raw_trail (toS S), raw_init_clss (toS S), raw_learned_clss (toS S), raw_conflicting (toS S)) 
+          = (map convert M, mset (map mset N), mset (map mset U), None)\<close> using 1 by auto
   have init_M': \<open>lits_of_l (trail (abs_state (toS S))) = (set (map lit_of M))\<close>
     using 1 unfolding abs_state_def apply simp
     by (metis lits_of_def lits_of_map_convert trail.simps) 
@@ -306,6 +323,7 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
   next
     case (Some \<eta>)
     let ?D = \<open>mset (remdups (map uminus \<eta>))\<close>
+    let ?Ds = \<open>(remdups (map uminus \<eta>))\<close>
     let ?mD = \<open>{# ?D #}\<close>
 
     (*Obtain the \<T>_solver correctness conclusion*)
@@ -317,34 +335,42 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
       using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def by auto
     then have atms: \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (mset (map mset N))\<close>
       using init_M' unfolding cdcl\<^sub>W_restart_mset.no_strange_atm_def
-      using \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (abs_state (toS S))\<close> init_N' no_strange_atm_decomp(4) 
-            no_strange_atm_no_strange_atm trail_trail by metis
+      using \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (abs_state (toS S))\<close> init' no_strange_atm_decomp(4) 
+            no_strange_atm_no_strange_atm trail_trail by auto 
     have sub: \<open>set \<eta> \<subseteq> (lits_of_l M)\<close> and inc: \<open>\<not> set \<eta> \<Turnstile>\<^sub>\<T> P\<close> and tent:\<open>P \<Turnstile>\<^sub>\<T>\<^sub>s ?mD\<close>
-      using Some \<T>_solver_correctD2[OF solver] atms cons init_N set_lit_of_is_lits_of_l
+      using Some \<T>_solver_correctD2[OF solver] atms cons init set_lit_of_is_lits_of_l
       by blast+ 
 
     (*We need ?D to be in our theory lemmas*)
-    have 1: \<open>atms_of ?D \<subseteq> atms_of_mm (raw_init_clss (toS S))\<close>
-      using atms init_N' set_lit_of_is_lits_of_l sub by fastforce
-    have 2: \<open>distinct_mset ?D\<close>
+    have h1: \<open>atms_of ?D \<subseteq> atms_of_mm (raw_init_clss (toS S))\<close>
+      using atms init' set_lit_of_is_lits_of_l sub by fastforce
+    have h2: \<open>distinct_mset ?D\<close>
       by auto
-    have 3: \<open>\<not>tautology ?D\<close>
+    have h3: \<open>\<not>tautology ?D\<close>
       using sub cons
       by (metis consistent_interp_def consistent_interp_subset consistent_interp_tautology in_image_uminus_uminus list.set_map lits_of_def set_remdups) 
-    have \<open>?D \<in># conflicting_clss (toS S)\<close> 
+    have in_conf: \<open>?D \<in># conflicting_clss (toS S)\<close> 
       unfolding conflicting_clss_def weight\<^sub>\<T>_def theory_entailed_clauses_def set_mset_simple_clss_theory simple_clss_def 
-      using 1 2 3 tent by auto 
+      using h1 h2 h3 tent by auto 
 
     (*TODO: One more proof here...*)
     have \<open>(raw_trail (toS S)) = map convert M\<close>
-      using init_M by (metis raw_trail_conv state_conv toS.simps)
+      using init by (metis raw_trail_conv state_conv toS.simps)
     then have \<open>\<forall>L \<in># ?D. (-L) \<in> (lits_of_l (raw_trail (toS S)))\<close>
       using lits_of_map_convert sub by fastforce
     then have cnot: \<open>raw_trail (toS S) \<Turnstile>as CNot ?D\<close>
       using true_annots_true_cls_def_iff_negation_in_model by blast
+
+    have \<open>toS (do_conflict_opt_step \<T>_solver S) = toS ((cut_trail_wrt_clause_impl (set ?Ds) M, N, U, Some ?Ds))\<close>
+      unfolding do_conflict_opt_step_def using Some 1 by (auto simp: Let_def split: prod.splits)
+    also have \<open>... = (cut_trail_wrt_clause (mset ?Ds) (map convert M) (toS (M, N, U, Some ?Ds)))\<close>
+      using cut_test[of ?Ds M N U \<open>Some ?Ds\<close>] by auto 
+    have \<open>(reduce_trail_wrt_clause ?D (toS S)) = (raw_update_conflicting (Some ?D) (cut_trail_wrt_clause ?D (raw_trail (toS S)) (toS S)))\<close>
+      by (auto simp: reduce_trail_wrt_clause_def)
       
     (*Finally, we can perform the conflict_opt_rule step*)
-    show ?thesis using conflict_opt_rule[of ?D \<open>toS S\<close> \<open>(toS (do_conflict_opt_step \<T>_solver S))\<close>] sorry
+    then show ?thesis using Some conflict_opt_rule[of ?D \<open>toS S\<close> \<open>(toS (do_conflict_opt_step \<T>_solver S))\<close>]
+        in_conf init init' cnot sorry
   qed
 next
   case (2 M N U E C)
