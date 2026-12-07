@@ -339,6 +339,7 @@ next
 qed
 
 (*TODO: Termination*)
+(*TODO DELETE*)
 fun cdcl\<^sub>\<T>_measure where
 \<open>cdcl\<^sub>\<T>_measure S =
   [(3::nat) ^ (card (atms_of_mm (init_clss S))) - card (set_mset (learned_clss S)),
@@ -348,7 +349,7 @@ fun cdcl\<^sub>\<T>_measure where
     ]\<close>
 
 
-(*Still confusing me: One is the locales own version, one is the "parents" version, they are not the same (for obvious reasons)*)
+(*Still confusing me: One is the locales own version, one is the "parents" version*)
 thm cdcl\<^sub>W_stgy_step_decreasing 
 thm cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_stgy_step_decreasing
 thm cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure_decreasing
@@ -429,7 +430,8 @@ proof -
   show \<open>?thesis\<close> proof (intro cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure_decreasing[OF step_restart], goal_cases)
     case 1
     then show ?case using step\<^sub>W (*TODO: Clean up as one liner with elim rulesE*)
-    proof (cases rule: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W.cases)
+      thm cdcl\<^sub>W_restart_all_rules_induct
+    proof (cases)
       case W_propagate
       then show ?thesis
         by (elim cdcl\<^sub>W_restart_mset.propagateE; simp add: cdcl\<^sub>W_restart_mset_state_eq_eq) 
@@ -510,8 +512,6 @@ next
       by (rule cdcl\<^sub>\<T>_restart_measure_decreasing[OF step\<^sub>W inv smaller])
 qed
 
-find_theorems \<open>_ \<Longrightarrow> no_smaller_propa _\<close>
-
 thm wf_lexn
 thm wf_less_than
 thm wf_inv_image
@@ -534,7 +534,41 @@ proof -
     qed
   qed
 qed
-        
+
+
+(*TODO (maybe): move*)
+(*no_smaller_propa preservation (needed for implementation termination and wf_induction*)
+lemma no_smaller_propa_update_conflicting: \<open>no_smaller_propa S \<Longrightarrow> no_smaller_propa (update_conflicting (Some C) (reduce_trail_wrt_clause C S))\<close>
+  using clauses_update_conflicting no_smaller_propa_def reduce_trail_wrt_clause_simps(4) 
+        trail_reduce_trail_wrt_clause_decomp trail_update_conflicting by metis
+  
+
+find_theorems \<open>_ \<Longrightarrow> no_smaller_propa _\<close>
+
+
+lemma cdcl_bnb_stgy_no_smaller_propa:
+  assumes step: \<open>cdcl_bnb_stgy S T\<close> and
+       smaller: \<open>no_smaller_propa S\<close> and
+           inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S)\<close>
+        shows \<open>no_smaller_propa T\<close>
+  using assms(1) proof (cases rule: cdcl_bnb_stgy.cases)
+  case cdcl_bnb_conflict
+  then show ?thesis
+    using smaller by (auto simp: no_smaller_propa_def elim!: rulesE)
+next
+  case cdcl_bnb_propagate
+  then show ?thesis using assms(2) 
+      by (auto simp: no_smaller_propa_def propagated_cons_eq_append_decide_cons elim!: rulesE)
+next
+  case cdcl_bnb_conflict_opt
+  then show ?thesis
+    using smaller no_smaller_propa_reduce_trail_to no_smaller_propa_update_conflicting 
+    by (auto simp: no_smaller_propa_def elim!: conflict_optE; blast) 
+next
+  case cdcl_bnb_other'
+  then show ?thesis using assms ocdcl\<^sub>W_no_smaller_propa by auto
+qed
+
 end
 
 end
