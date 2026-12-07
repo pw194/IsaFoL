@@ -273,7 +273,7 @@ fun cut_trail_wrt_clause_impl where
   \<open>cut_trail_wrt_clause_impl C (Propagated L D # M) = (if -L \<in> C then (Propagated L D # M) else cut_trail_wrt_clause_impl C M)\<close>
 *)
 
-lemma cut_test: \<open>(toS ((cut_trail_wrt_clause_impl (set C) M), N, U, E)) = (cut_trail_wrt_clause (mset C) (map convert M) (toS (M, N, U, E)))\<close>
+lemma cut_toS_commute: \<open>(toS ((cut_trail_wrt_clause_impl (set C) M), N, U, E)) = (cut_trail_wrt_clause (mset C) (map convert M) (toS (M, N, U, E)))\<close>
 proof (induction M)
   case Nil
   then show ?case by auto
@@ -300,6 +300,34 @@ next
       then show ?thesis using Propagated Cons by auto
     qed
   qed
+qed
+
+lemma cut_update_commute: \<open>raw_update_conflicting (Some (mset (remdups (map uminus \<eta>)))) (cut_trail_wrt_clause (mset (remdups (map uminus \<eta>))) (map convert M) (toS (M, N, U, None))) =
+    cut_trail_wrt_clause (mset (remdups (map uminus \<eta>))) (map convert M) (toS (M, N, U, Some (remdups (map uminus \<eta>))))\<close>
+proof (induction M)
+  case Nil
+  then show ?case by auto
+next
+  case (Cons Lit M)
+  then show ?case proof (cases \<open>Lit\<close>)
+    case (Decided L)
+    then show ?thesis proof (cases \<open>L \<in># (mset (remdups (map uminus \<eta>)))\<close>)
+      case True
+      then show ?thesis using Cons cut_trail_wrt_clause.simps Decided by auto
+    next
+      case False
+      then show ?thesis using Cons cut_trail_wrt_clause.simps Decided by auto
+    qed
+  next
+    case (Propagated L D)
+    then show ?thesis proof (cases \<open>L \<in># (mset (remdups (map uminus \<eta>)))\<close>)
+      case True
+      then show ?thesis using Cons cut_trail_wrt_clause.simps Propagated by auto
+    next
+      case False
+      then show ?thesis using Cons cut_trail_wrt_clause.simps Propagated by auto
+    qed
+  qed 
 qed
 
 lemma do_conflict_opt_step\<^sub>\<T>:
@@ -353,7 +381,7 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
       unfolding conflicting_clss_def weight\<^sub>\<T>_def theory_entailed_clauses_def set_mset_simple_clss_theory simple_clss_def 
       using h1 h2 h3 tent by auto 
 
-    (*TODO: One more proof here...*)
+    (*The clause is falsified*)
     have \<open>(raw_trail (toS S)) = map convert M\<close>
       using init by (metis raw_trail_conv state_conv toS.simps)
     then have \<open>\<forall>L \<in># ?D. (-L) \<in> (lits_of_l (raw_trail (toS S)))\<close>
@@ -361,16 +389,19 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
     then have cnot: \<open>raw_trail (toS S) \<Turnstile>as CNot ?D\<close>
       using true_annots_true_cls_def_iff_negation_in_model by blast
 
+    (*Concrete and abstract trail cut matches*)
     have \<open>toS (do_conflict_opt_step \<T>_solver S) = toS ((cut_trail_wrt_clause_impl (set ?Ds) M, N, U, Some ?Ds))\<close>
       unfolding do_conflict_opt_step_def using Some 1 by (auto simp: Let_def split: prod.splits)
-    also have \<open>... = (cut_trail_wrt_clause (mset ?Ds) (map convert M) (toS (M, N, U, Some ?Ds)))\<close>
-      using cut_test[of ?Ds M N U \<open>Some ?Ds\<close>] by auto 
-    have \<open>(reduce_trail_wrt_clause ?D (toS S)) = (raw_update_conflicting (Some ?D) (cut_trail_wrt_clause ?D (raw_trail (toS S)) (toS S)))\<close>
-      by (auto simp: reduce_trail_wrt_clause_def)
-      
-    (*Finally, we can perform the conflict_opt_rule step*)
-    then show ?thesis using Some conflict_opt_rule[of ?D \<open>toS S\<close> \<open>(toS (do_conflict_opt_step \<T>_solver S))\<close>]
-        in_conf init init' cnot sorry
+    also have \<open>... = (cut_trail_wrt_clause ?D (map convert M) (toS (M, N, U, Some ?Ds)))\<close>
+      using cut_toS_commute[of ?Ds M N U \<open>Some ?Ds\<close>] by auto 
+    also have \<open>... = (raw_update_conflicting (Some ?D) (cut_trail_wrt_clause ?D (map convert M) (toS (M, N, U, None))))\<close>
+      using cut_update_commute by auto 
+    also have \<open>... = (raw_update_conflicting (Some ?D) (cut_trail_wrt_clause ?D (raw_trail (toS S)) (toS S)))\<close>
+      using init' init by (simp add: 1(1)) 
+    also have \<open>... = (raw_update_conflicting (Some ?D) (reduce_trail_wrt_clause ?D (toS S)))\<close>
+      unfolding reduce_trail_wrt_clause_def by (simp add: local.update_conflicting_update_conflicting) 
+    finally show ?thesis using Some conflict_opt_rule[of ?D \<open>toS S\<close> \<open>(toS (do_conflict_opt_step \<T>_solver S))\<close>]
+        in_conf init init' cnot using conflict_opt.simps by blast  
   qed
 next
   case (2 M N U E C)
