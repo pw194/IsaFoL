@@ -8,7 +8,6 @@ lemma set_lit_of_is_lits_of_l: \<open>set (map lit_of Ms) = lits_of_l Ms\<close>
 
 type_synonym 'v cdcl\<^sub>\<T>_state = \<open>'v cdcl\<^sub>W_restart_state_inv_st\<close>
 
-
 fun cut_trail_wrt_clause_impl where
   \<open>cut_trail_wrt_clause_impl C [] = []\<close> |
   \<open>cut_trail_wrt_clause_impl C (Decided L # M) = (if -L \<in> C then (Decided L # M) else cut_trail_wrt_clause_impl C M)\<close> |
@@ -233,7 +232,7 @@ next
     subgoal using S confl fd M2 M1 decomp \<open>L \<in> set C\<close> by (auto simp: reduce_trail_to' M2 c)
     done
 qed
-
+thm do_backtrack_step
 lemma do_backtrack_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> all_struct_inv\<^sub>\<T> S \<Longrightarrow> do_backtrack_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_backtrack_step S)\<close>
   by (simp add: cdcl_bnb_bj.backtrack cdcl_bnb_stgy.simps do_backtrack_step\<^sub>\<T> ocdcl\<^sub>W_o.bj)
 
@@ -398,6 +397,101 @@ lemma do_cdcl\<^sub>\<T>_step_stgy:
       cdcl_bnb_stgy.intros ocdcl\<^sub>W_o.intros)
 
 (*TODO: no step lemma*)
+
+  thm do_backtrack_step_no
+lemma do_obacktrack_step_no: 
+  assumes st: "do_backtrack_step S = S" and
+    inv: "all_struct_inv\<^sub>\<T> S" and
+    ns: \<open>no_step skip (toS S)\<close> \<open>no_step resolve (toS S)\<close>
+  shows "no_step obacktrack (toS S)" 
+proof (rule ccontr, cases S, cases "raw_conflicting S", goal_cases)
+  case 1
+  then show ?case using st by (auto split: option.splits elim: obacktrackE)
+next
+  case (2 M N U E C) note bt = this(1) and S = this(2) and confl = this(3)
+have E: "E = Some C" using S confl by auto
+  obtain T' where \<open>simple_backtrack (toS S) T'\<close>
+    using cdcl\<^sub>W_restart_mset.no_analyse_backtrack_Ex_simple_backtrack[of \<open>toS S\<close>]
+      bt inv ns unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def sorry (*TODO: Continue tomorrow*)
+  then obtain K j M1 M2 L D where
+    CE: "map_option mset (raw_conflicting S) = Some (add_mset L D)" and
+    decomp: "(Decided K # M1, M2) \<in> set (get_all_ann_decomposition (raw_trail S))" and
+    levL: "get_level (raw_trail S) L =  count_decided (raw_trail (toS S))" and
+    k: "get_level (raw_trail S) L = get_maximum_level (raw_trail S) (add_mset L D)" and
+    j: "get_maximum_level (raw_trail S) D \<equiv> j" and
+    lev_K: "get_level (raw_trail S) K = Suc j"
+    apply clarsimp
+    apply (elim simple_backtrackE)
+    apply (cases S)
+    by (auto simp add: get_all_ann_decomposition_map_convert reduce_trail_to
+      Decided_convert_iff)
+  obtain c where c: "raw_trail S = c @ M2 @ Decided K # M1"
+    using decomp by blast
+  have n_d: "no_dup M"
+    using inv S unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def
+    by (auto simp: comp_def)
+  then have "count_decided (raw_trail (toS S)) > j"
+    using j count_decided_ge_get_maximum_level[of "raw_trail S" "D"]
+    count_decided_ge_get_level[of "raw_trail S" K] decomp lev_K
+    unfolding k S by (auto simp: get_all_ann_decomposition_map_convert)
+  have CD: "mset C =  add_mset L D"
+    using CE confl by auto
+  then have L_C: \<open>L \<in> set C\<close>
+    using set_mset_mset by fastforce
+  have "find_level_decomp M C [] (count_decided (raw_trail (toS S))) \<noteq> None"
+    apply rule
+    apply (drule find_level_decomp_none[of _ _ _ _ L \<open>remove1 L C\<close>])
+    using L_C CD \<open>count_decided (raw_trail (toS S)) > j\<close> mset_eq_setD S levL unfolding k[symmetric] j[symmetric]
+    by (auto simp: ac_simps)
+  then obtain L' j' where fd_some: "find_level_decomp M C [] (count_decided (raw_trail (toS S))) = Some (L', j')"
+    by (cases "find_level_decomp M C [] (count_decided (raw_trail (toS S)))") auto
+  have L': "L' = L"
+  proof (rule ccontr)
+    assume "\<not> ?thesis"
+    then have "L' \<in># D"
+      using fd_some find_level_decomp_some set_mset_mset
+      by (metis CD insert_iff set_mset_add_mset_insert)
+    then have "get_level M L' \<le> get_maximum_level M D"
+      using get_maximum_level_ge_get_level by blast
+    then show False
+      using \<open>count_decided (raw_trail (toS S)) > j\<close> j
+        find_level_decomp_some[OF fd_some] S by auto
+  qed
+  then have j': "j' = j" using find_level_decomp_some[OF fd_some] j S CD by auto
+
+  obtain c' M1' where cM: "M = c' @ Decided K # M1'"
+    apply (rule map_mmset_of_mlit_eq_cons[of M "map convert (c @ M2)"
+      "map convert (Decided K # M1)"])
+      using c S apply simp
+    apply (rule map_mmset_of_mlit_eq_cons[of _ "map convert [Decided K]" "map convert M1"])
+     apply auto[]
+    apply (rename_tac a b' aa b, case_tac aa)
+     apply auto[]
+    apply (rename_tac a b' aa b, case_tac aa)
+    by auto
+  have btc_none: "bt_cut j M \<noteq> None"
+    apply (rule bt_cut_not_none[of M ])
+      using n_d cM S lev_K S apply blast+
+    using lev_K S by auto
+  show ?case using st n_d fd_some L' j' btc_none unfolding S E
+    by (auto dest: bt_cut_some_decomp)
+qed
+
+
+
+lemma do_cdcl\<^sub>\<T>_step_no:
+  assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
+       solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close> and
+           st: \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = S\<close>
+  shows \<open>no_step cdcl_bnb_stgy (toS S)\<close>
+  using st inv sorry
+
+(*by (auto split: if_split_asm elim: cdcl\<^sub>W_bjE
+    simp add: Let_def cdcl\<^sub>W_bj.simps cdcl\<^sub>W.simps do_conflict_step
+    do_propagate_step do_conflict_step_no_step do_propagate_step_no_step
+    elim!: cdcl\<^sub>W_o.cases
+    dest!: do_skip_step_no do_resolve_step_no do_backtrack_step_no do_decide_step_no)*)
+
 
 end
 
