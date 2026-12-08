@@ -432,7 +432,23 @@ next
 qed
 
 lemma mset_resolve_resolve: \<open>cdcl\<^sub>W_restart_mset.resolve S T \<longleftrightarrow> resolve S T\<close>
-  sorry 
+proof
+  assume \<open>cdcl\<^sub>W_restart_mset.resolve S T\<close>
+  then obtain L E D' where 1: \<open>trail S \<noteq> []\<close> and 
+                           2: \<open>cdcl\<^sub>W_restart_mset.hd_trail S = Propagated L E\<close> and
+                           3: \<open>L \<in># E\<close> and 
+                           4: \<open>conflicting S = Some D'\<close> and 
+                           5: \<open>- L \<in># D'\<close> and 
+                           6: \<open>get_maximum_level (trail S) (remove1_mset (- L) D') = CDCL_W_Abstract_State.backtrack_lvl S\<close> and
+                           7: \<open>T \<sim>m update_conflicting (Some (remove1_mset (- L) D' \<union># remove1_mset L E)) (tl_trail S)\<close>
+    by (elim cdcl\<^sub>W_restart_mset.resolveE)
+  have A: \<open>raw_trail S \<noteq> []\<close> using 1 by (cases S; auto simp: trail.simps)
+  then show \<open>resolve S T\<close> using resolveE sorry
+next 
+  assume \<open>resolve S T\<close>
+  then show \<open>cdcl\<^sub>W_restart_mset.resolve S T\<close>
+    sorry
+qed
 
 lemma do_skip_step_no_absI: 
   assumes \<open>no_step skip (toS S)\<close>
