@@ -28,6 +28,8 @@ definition state\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state \<Rightarrow
     ('v, 'v clause) ann_lits \<times> 'v clauses \<times> 'v clauses \<times> 'v clause option \<times> unit \<times> unit\<close> where
   \<open>state\<^sub>\<T> S = (raw_trail S, raw_init_clss S, raw_learned_clss S, raw_conflicting S, (), ())\<close>
 
+(*Main functions*)
+
 definition do_cdcl\<^sub>\<T>_step where
   \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = 
     do_if_not_equal [do_conflict_step, do_propagate_step, do_skip_step, do_resolve_step,
@@ -36,6 +38,8 @@ definition do_cdcl\<^sub>\<T>_step where
 partial_function (tailrec) cdcl\<^sub>\<T>_partial where
   \<open>cdcl\<^sub>\<T>_partial \<T>_solver S =
   (let S' = do_cdcl\<^sub>\<T>_step \<T>_solver S in if S' = S then S else cdcl\<^sub>\<T>_partial \<T>_solver S')\<close>
+
+(*Locale proofs*)
 
 locale cdcl\<^sub>\<T>_impl =
   theory_context theory_entails_clauses theory_check P
@@ -74,7 +78,7 @@ abbreviation all_struct_inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_i
 abbreviation inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
   \<open>inv\<^sub>\<T> S \<equiv> cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S)) \<and> no_smaller_propa (toS S)\<close>
 
-abbreviation (input) stgy_step\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
+abbreviation stgy_step\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
   \<open>stgy_step\<^sub>\<T> S T \<equiv> cdcl_bnb_stgy (toS S) (toS T)\<close>
 
 (*I let the \<T>_solver return a \<T>-inconsistent subset of the trail now, I could also already let it
@@ -623,6 +627,18 @@ qed
     do_propagate_step do_conflict_step_no_step do_propagate_step_no_step
     elim!: cdcl\<^sub>W_o.cases
     dest!: do_skip_step_no do_resolve_step_no do_backtrack_step_no do_decide_step_no)*)
+
+lemma do_cdcl\<^sub>\<T>_step_inv:
+  assumes step: \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = S'\<close> and 
+           neq: \<open>S \<noteq> S'\<close> and
+           inv: \<open>inv\<^sub>\<T> S\<close> and 
+        solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
+      shows \<open>inv\<^sub>\<T> S'\<close>
+  sorry
+
 end
+
+declare cdcl\<^sub>\<T>_partial.simps[code]
+export_code cdcl\<^sub>\<T>_partial in Haskell
 
 end

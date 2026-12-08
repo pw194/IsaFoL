@@ -284,7 +284,6 @@ lemma DPLL_T_partial_wf_induct:
   qed
 qed
 
-(*TODO (maybe): Refactor*)
 lemma DPLL_T_partial_inv_fix:
   assumes inv: \<open>dpll\<^sub>W_all_inv (state\<^sub>\<T> P (toS Ms N))\<close>
       and run: \<open>DPLL_T_partial \<T>_solver (Ms, N) = (Ms', N')\<close>
@@ -319,12 +318,5 @@ end
 
 (*Code gen test for partial function*)
 export_code DPLL_T_partial in Haskell
-
-(* -Cleanup-
-Theorem list of thms that I found useful here:
-  thm backtrack_snd_empty_not_decided
-  thm wf_if_measure_f wf_dpll\<^sub>\<T>
-  thm wf_induct wf_induct_rule
-*)
 
 end
