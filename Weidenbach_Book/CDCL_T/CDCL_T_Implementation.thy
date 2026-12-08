@@ -500,7 +500,55 @@ lemma do_conflict_opt_step_no:
          inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
       solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
   shows \<open>no_step conflict_opt (toS S)\<close> 
-  sorry
+proof
+  fix S'
+  show \<open>\<not> conflict_opt (toS S) S'\<close>
+  proof
+    assume \<open>conflict_opt (toS S) S'\<close>
+    then obtain C where 1: \<open>C \<in># conflicting_clss (toS S)\<close> and 
+                        2: \<open>raw_conflicting (toS S) = None\<close> and 
+                        3: \<open>raw_trail (toS S) \<Turnstile>as CNot C\<close> and
+                        4: \<open>S' = raw_update_conflicting (Some C) (reduce_trail_wrt_clause C (toS S))\<close>
+      by (elim conflict_optE)
+    have \<open>do_conflict_opt_step \<T>_solver S \<noteq> S\<close>
+    proof(rule ccontr)
+      assume \<open>\<not> do_conflict_opt_step \<T>_solver S \<noteq> S\<close>
+      then have \<open>do_conflict_opt_step \<T>_solver S = S\<close> by auto
+      then have \<open>(raw_conflicting (toS S)) \<noteq> None \<or> (\<T>_solver (map lit_of (raw_trail S)) = None)\<close>
+        unfolding do_conflict_opt_step_def 
+        apply (cases S; auto split: prod.splits) 
+        using 2 by auto
+      then show \<open>False\<close> proof (elim disjE)
+        assume \<open>raw_conflicting (toS S) \<noteq> None\<close>
+        then show \<open>False\<close> using 2 by auto
+      next
+        assume none: \<open>\<T>_solver (map lit_of (raw_trail S)) = None\<close>
+        have cons: \<open>consistent_interp (set (map lit_of (raw_trail S)))\<close>
+          using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def 
+              cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def apply (cases S; auto)
+          by (metis image_set lits_of_map_convert set_lit_of_is_lits_of_l)
+        have atm: \<open>atm_of ` set (map lit_of (raw_trail S)) \<subseteq> atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
+          using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.no_strange_atm_def
+          apply (cases S; auto) sorry
+        have tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {# C #}\<close> using 1 set_mset_simple_clss_theory
+          by (auto simp: conflicting_clss_def theory_entailed_clauses_def simple_clss_theory_def)
+        have atms: \<open>atms_of C \<subseteq> atm_of ` (set (map lit_of (raw_trail S)))\<close> using 3 inv 
+          unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.no_strange_atm_def
+          apply (cases S) apply auto using in_atms_neg_defined by (metis lits_of_def) 
+
+        have tcons: \<open>(set (map lit_of (raw_trail S))) \<Turnstile>\<^sub>\<T> P\<close>
+          by (rule \<T>_solver_correctD1[OF solver cons atm none])
+
+        have \<open>(set (map lit_of (raw_trail S))) \<Turnstile> C\<close>
+          by (rule theory_model_sound[OF tcons tent atms])
+        then show \<open>False\<close> using 3 cons consistent_CNot_not by (cases S; auto)
+          (simp add: consistent_CNot_not lits_of_def true_annots_true_cls) 
+      qed
+    qed
+    then show \<open>False\<close>
+      using assms by auto
+  qed
+qed
 
 lemma do_cdcl\<^sub>\<T>_step_no:
   assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
