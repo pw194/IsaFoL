@@ -28,6 +28,15 @@ definition state\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state \<Rightarrow
     ('v, 'v clause) ann_lits \<times> 'v clauses \<times> 'v clauses \<times> 'v clause option \<times> unit \<times> unit\<close> where
   \<open>state\<^sub>\<T> S = (raw_trail S, raw_init_clss S, raw_learned_clss S, raw_conflicting S, (), ())\<close>
 
+definition do_cdcl\<^sub>\<T>_step where
+  \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = 
+    do_if_not_equal [do_conflict_step, do_propagate_step, do_skip_step, do_resolve_step,
+    do_backtrack_step, do_decide_step, do_conflict_opt_step \<T>_solver] S\<close>
+
+partial_function (tailrec) cdcl\<^sub>\<T>_partial where
+  \<open>cdcl\<^sub>\<T>_partial \<T>_solver S =
+  (let S' = do_cdcl\<^sub>\<T>_step \<T>_solver S in if S' = S then S else cdcl\<^sub>\<T>_partial \<T>_solver S')\<close>
+
 locale cdcl\<^sub>\<T>_impl =
   theory_context theory_entails_clauses theory_check P
   for
@@ -56,7 +65,7 @@ lemma [code]: \<open>cut_trail_wrt_clause C M (M, NU) = (cut_trail_wrt_clause_im
     apply auto
   done
 
-(*These help as it got a bit tedious to write toS and abs_state everyhwere. Additionally, this
+(*These help as it got a bit tedious to write toS and abs_state everywhere. Additionally, this
   helps prevent mistakes that are well typed but mean the wrong thing, which I had plenty of
   by accident...*)
 abbreviation all_struct_inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
@@ -239,6 +248,7 @@ lemma do_backtrack_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Lon
 lemma do_decide_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> do_decide_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_decide_step S)\<close>
   by (simp add: cdcl_bnb_stgy.simps do_decide_step ocdcl\<^sub>W_o.simps)
 
+(*TODO: Simplify*)
 lemma cut_toS_commute: \<open>(toS ((cut_trail_wrt_clause_impl (set C) M), N, U, E)) = (cut_trail_wrt_clause (mset C) (map convert M) (toS (M, N, U, E)))\<close>
 proof (induction M)
   case Nil
@@ -268,6 +278,7 @@ next
   qed
 qed
 
+(*TODO: Simplify*)
 lemma cut_update_commute: \<open>raw_update_conflicting (Some (mset (remdups (map uminus \<eta>)))) (cut_trail_wrt_clause (mset (remdups (map uminus \<eta>))) (map convert M) (toS (M, N, U, None))) =
     cut_trail_wrt_clause (mset (remdups (map uminus \<eta>))) (map convert M) (toS (M, N, U, Some (remdups (map uminus \<eta>))))\<close>
 proof (induction M)
@@ -377,11 +388,6 @@ qed
 lemma do_conflict_opt_step_stgy\<^sub>\<T>: \<open>all_struct_inv\<^sub>\<T> S \<Longrightarrow> \<T>_solver_correct \<T>_solver (raw_init_clss S) 
       \<Longrightarrow> (do_conflict_opt_step \<T>_solver S) \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_conflict_opt_step \<T>_solver S)\<close>
   using cdcl_bnb_conflict_opt do_conflict_opt_step\<^sub>\<T> by auto
-
-definition do_cdcl\<^sub>\<T>_step where
-  \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = 
-    do_if_not_equal [do_conflict_step, do_propagate_step, do_skip_step, do_resolve_step,
-    do_backtrack_step, do_decide_step, do_conflict_opt_step \<T>_solver] S\<close>
 
 thm do_cdcl_step
 lemma do_cdcl\<^sub>\<T>_step_stgy:
@@ -527,9 +533,10 @@ proof
           using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def 
               cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def apply (cases S; auto)
           by (metis image_set lits_of_map_convert set_lit_of_is_lits_of_l)
+        have strange: \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (abs_state (toS S))\<close>
+          using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def by auto
         have atm: \<open>atm_of ` set (map lit_of (raw_trail S)) \<subseteq> atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
-          using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.no_strange_atm_def
-          apply (cases S; auto) sorry
+          sorry (*TODO*)
         have tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {# C #}\<close> using 1 set_mset_simple_clss_theory
           by (auto simp: conflicting_clss_def theory_entailed_clauses_def simple_clss_theory_def)
         have atms: \<open>atms_of C \<subseteq> atm_of ` (set (map lit_of (raw_trail S)))\<close> using 3 inv 
@@ -550,20 +557,72 @@ proof
   qed
 qed
 
+(*TODO: Simplify*)
+thm backtrack_backtrack
+thm cdcl\<^sub>W_bj.simps
+thm do_cdcl_step_no
 lemma do_cdcl\<^sub>\<T>_step_no:
   assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
        solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close> and
            st: \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = S\<close>
   shows \<open>no_step cdcl_bnb_stgy (toS S)\<close>
-  using st inv sorry
-
+proof -
+  have conj: \<open>(do_conflict_step S = S) \<and> (do_propagate_step S = S) \<and> (do_skip_step S = S) \<and> (do_resolve_step S = S)
+        \<and> (do_backtrack_step S = S) \<and> (do_decide_step S = S) \<and> (do_conflict_opt_step \<T>_solver S = S)\<close>
+    using st unfolding do_cdcl\<^sub>\<T>_step_def
+    by (auto simp: Let_def split: if_split_asm)
+  then have d_no: \<open>(do_conflict_step S = S)\<close>  
+                  \<open>(do_propagate_step S = S)\<close>  
+                  \<open>(do_skip_step S = S)\<close> 
+                  \<open>(do_resolve_step S = S)\<close>  
+                  \<open>(do_backtrack_step S = S)\<close>  
+                  \<open>(do_decide_step S = S)\<close>  
+                  \<open>(do_conflict_opt_step \<T>_solver S = S)\<close>
+    by auto
+  show ?thesis
+  proof
+    fix S'
+    show \<open>\<not> cdcl_bnb_stgy (toS S) S'\<close>
+    proof
+      assume \<open>cdcl_bnb_stgy (toS S) S'\<close>
+      then show \<open>False\<close>
+      proof (cases rule: cdcl_bnb_stgy.cases)
+        case cdcl_bnb_conflict
+        then show ?thesis using do_conflict_step_no_step[OF d_no(1)] by auto 
+      next
+        case cdcl_bnb_propagate
+        then show ?thesis using do_propagate_step_no_step[OF d_no(2)] by auto
+      next
+        case cdcl_bnb_conflict_opt
+        then show ?thesis using do_conflict_opt_step_no[OF d_no(7) inv solver] by auto
+      next
+        case cdcl_bnb_other'
+        then show ?thesis proof (cases rule: ocdcl\<^sub>W_o_all_rules_induct)
+          case (decide T)
+          then show ?thesis using do_decide_step_no[OF d_no(6)] by auto
+        next
+          case (backtrack T)
+          have \<open>no_step skip (toS S)\<close> \<open>no_step resolve (toS S)\<close>
+            using do_skip_step_no[OF d_no(3)] do_resolve_step_no[OF d_no(4)] by auto
+          then show ?thesis using do_obacktrack_step_no[OF d_no(5) inv] backtrack
+            by blast 
+        next
+          case (skip T)
+          then show ?thesis using do_skip_step_no[OF d_no(3)] by auto
+        next
+          case (resolve T)
+          then show ?thesis using do_resolve_step_no[OF d_no(4)] by auto
+        qed
+      qed
+    qed
+  qed
+qed
+        
 (*by (auto split: if_split_asm elim: cdcl\<^sub>W_bjE
     simp add: Let_def cdcl\<^sub>W_bj.simps cdcl\<^sub>W.simps do_conflict_step
     do_propagate_step do_conflict_step_no_step do_propagate_step_no_step
     elim!: cdcl\<^sub>W_o.cases
     dest!: do_skip_step_no do_resolve_step_no do_backtrack_step_no do_decide_step_no)*)
-
-
 end
 
 end
