@@ -396,102 +396,22 @@ lemma do_cdcl\<^sub>\<T>_step_stgy:
       do_decide_step_stgy\<^sub>\<T> do_conflict_step_no_step do_propagate_step_no_step
       cdcl_bnb_stgy.intros ocdcl\<^sub>W_o.intros)
 
-(*TODO: no step lemma*)
-  thm backtrack_backtrack
-  thm do_backtrack_step_no
-  thm cdcl\<^sub>W_restart_mset_state_eq_eq
-  thm cdcl\<^sub>W_restart_mset_state
+(*TODO: no step lemmas*)
 lemma mset_skip_skip: \<open>cdcl\<^sub>W_restart_mset.skip S T \<longleftrightarrow> skip S T\<close>
-proof
-  assume \<open>cdcl\<^sub>W_restart_mset.skip S T\<close>
-  then obtain L C' M E where 1: \<open>trail S = Propagated L C' # M\<close> and 
-                             2: \<open>conflicting S = Some E\<close> and 
-                             3: \<open>- L \<notin># E\<close> and 
-                             4: \<open>E \<noteq> {#}\<close> and 
-                             5: \<open>T \<sim>m tl_trail S\<close>
-    by (elim cdcl\<^sub>W_restart_mset.skipE) 
-  have A: \<open>raw_trail S = Propagated L C' # M\<close> using 1 by (cases S; auto simp: trail.simps)
-  have B: \<open>raw_conflicting S = Some E\<close> using 2 by (cases S; auto simp: conflicting.simps)
-  have C: \<open>T = raw_tl_trail S\<close> using 5 by (cases S; cases T) (auto simp: cdcl\<^sub>W_restart_mset_state_eq_eq tl_trail.simps)
-  show \<open>skip S T\<close> using skip_rule A B C 3 4
-    by auto 
-next
-  assume \<open>skip S T\<close>
-  then obtain L C' M E where 1: \<open>raw_trail S = Propagated L C' # M\<close> and 
-                             2: \<open>raw_conflicting S = Some E\<close> and 
-                             3: \<open>- L \<notin># E\<close> and 
-                             4: \<open>E \<noteq> {#}\<close> and 
-                             5: \<open>T = raw_tl_trail S\<close>
-    by (elim skipE)
-  have A: \<open>trail S = Propagated L C' # M\<close> using 1 by (cases S; auto simp: trail.simps)
-  have B: \<open>conflicting S = Some E\<close> using 2 by (cases S; auto simp: conflicting.simps)
-  have C: \<open>T \<sim>m tl_trail S\<close> using 5 by (cases S; cases T) (auto simp: cdcl\<^sub>W_restart_mset_state_eq_eq tl_trail.simps)
-  then show \<open>cdcl\<^sub>W_restart_mset.skip S T\<close> 
-    using cdcl\<^sub>W_restart_mset.skip_rule A B C 3 4
-    by simp
-qed
+  unfolding cdcl\<^sub>W_restart_mset.skip.simps skip.simps 
+  by (cases S; cases T) (auto simp: trail.simps conflicting.simps cdcl\<^sub>W_restart_mset_state_eq_eq tl_trail.simps)
 
 lemma mset_resolve_resolve: \<open>cdcl\<^sub>W_restart_mset.resolve S T \<longleftrightarrow> resolve S T\<close>
-proof
-  assume \<open>cdcl\<^sub>W_restart_mset.resolve S T\<close>
-  then obtain L E D' where 1: \<open>trail S \<noteq> []\<close> and 
-                           2: \<open>cdcl\<^sub>W_restart_mset.hd_trail S = Propagated L E\<close> and
-                           3: \<open>L \<in># E\<close> and 
-                           4: \<open>conflicting S = Some D'\<close> and 
-                           5: \<open>- L \<in># D'\<close> and 
-                           6: \<open>get_maximum_level (trail S) (remove1_mset (- L) D') = CDCL_W_Abstract_State.backtrack_lvl S\<close> and
-                           7: \<open>T \<sim>m update_conflicting (Some (remove1_mset (- L) D' \<union># remove1_mset L E)) (tl_trail S)\<close>
-    by (elim cdcl\<^sub>W_restart_mset.resolveE)
-  have A: \<open>raw_trail S \<noteq> []\<close> using 1 by (cases S; auto simp: trail.simps)
-  then show \<open>resolve S T\<close> using resolveE sorry
-next 
-  assume \<open>resolve S T\<close>
-  then show \<open>cdcl\<^sub>W_restart_mset.resolve S T\<close>
-    sorry
-qed
+  unfolding cdcl\<^sub>W_restart_mset.resolve.simps resolve.simps 
+  by (cases S; cases T) (auto simp: trail.simps conflicting.simps cdcl\<^sub>W_restart_mset_state_eq_eq tl_trail.simps update_conflicting.simps)
 
-lemma do_skip_step_no_absI: 
-  assumes \<open>no_step skip (toS S)\<close>
-  shows \<open>no_step skip (abs_state (toS S))\<close>
-proof
-  fix S'
-  show \<open>\<not> skip (abs_state (toS S)) S'\<close>
-  proof
-    assume \<open>skip (abs_state (toS S)) S'\<close>
-    then obtain L C' M E where \<open>raw_trail (abs_state (toS S)) = Propagated L C' # M\<close> and 
-                               \<open>raw_conflicting (abs_state (toS S)) = Some E\<close> and 
-                               \<open>- L \<notin># E\<close> and 
-                               \<open>E \<noteq> {#}\<close> and 
-                               \<open>S' = raw_tl_trail (abs_state (toS S))\<close>
-      by (elim skipE)
-    then show \<open>False\<close> using assms
-      using abs_state_def local.skip.skip_rule by (metis raw_conflicting_conv raw_trail_conv)
-  qed
-qed
+lemma do_skip_step_no_absI: \<open>no_step skip (toS S) \<Longrightarrow> no_step skip (abs_state (toS S))\<close>
+  unfolding skip.simps 
+  by (cases S) (auto simp: abs_state_def)
 
-lemma do_resolve_step_no_absI: 
-  assumes \<open>no_step resolve (toS S)\<close>
-  shows \<open>no_step resolve (abs_state (toS S))\<close>
-proof
-  fix S'
-  show \<open>\<not> resolve (abs_state (toS S)) S'\<close>
-  proof
-    assume \<open>resolve (abs_state (toS S)) S'\<close>
-    then obtain L E D' where \<open>raw_trail (abs_state (toS S)) \<noteq> []\<close> and
-                             \<open>hd_trail (abs_state (toS S)) = Propagated L E\<close> and
-                             \<open>L \<in># E\<close> and 
-                             \<open>raw_conflicting (abs_state (toS S)) = Some D'\<close> and
-                             \<open>- L \<in># D'\<close> and
-                             \<open>get_maximum_level (raw_trail (abs_state (toS S))) (remove1_mset (- L) D') = local.backtrack_lvl (abs_state (toS S))\<close> and
-                             \<open>S' = raw_update_conflicting (Some (remove1_mset (- L) D' \<union># remove1_mset L E)) (raw_tl_trail (abs_state (toS S)))\<close>
-      by (elim resolveE)
-    then have \<open>resolve (toS S) S'\<close>
-      using abs_state_def assms local.resolve.resolve_rule 
-        by (smt (verit, del_insts) Pair_inject state_conv) 
-    then show \<open>False\<close> using assms by auto 
-  qed
-qed
-
+lemma do_resolve_step_no_absI: \<open>no_step resolve (toS S) \<Longrightarrow> no_step resolve (abs_state (toS S))\<close>
+  unfolding resolve.simps 
+  by (cases S) (auto simp: abs_state_def) 
 
 lemma do_obacktrack_step_no: 
   assumes st: "do_backtrack_step S = S" and
