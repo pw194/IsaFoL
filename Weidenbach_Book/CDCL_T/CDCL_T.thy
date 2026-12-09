@@ -455,7 +455,7 @@ thm wf_less_than
 thm wf_inv_image
 thm wf_subset
 
-lemma cdcl\<^sub>\<T>_termination:
+lemma wf_cdcl\<^sub>\<T>:
   \<open>wf {(T, S). cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}\<close>
 proof -
   have \<open>wf {(T, S). (cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state T), cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure (abs_state S)) \<in> lexn less_than 3}\<close>

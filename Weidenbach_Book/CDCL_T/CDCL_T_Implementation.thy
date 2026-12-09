@@ -2,6 +2,7 @@ theory CDCL_T_Implementation
   imports CDCL_T CDCL.CDCL_W_Implementation
 begin
 
+
 (*TODO: Move*)
 lemma set_lit_of_is_lits_of_l: \<open>set (map lit_of Ms) = lits_of_l Ms\<close> 
   by (simp add: lits_of_def)
@@ -63,11 +64,6 @@ sublocale conflict_driven_clause_learning\<^sub>\<T>
   by unfold_locales (auto simp: state\<^sub>\<T>_def state\<^sub>W_ops.additional_info_def)
 
 declare state_simp[simp del]
-
-lemma [code]: \<open>cut_trail_wrt_clause C M (M, NU) = (cut_trail_wrt_clause_impl (set_mset C) M, NU)\<close>
-  apply (induction M rule: ann_lit_list_induct)
-    apply auto
-  done
 
 (*These help as it got a bit tedious to write toS and abs_state everywhere. Additionally, this
   helps prevent mistakes that are well typed but mean the wrong thing, which I had plenty of
@@ -407,6 +403,10 @@ lemma do_cdcl\<^sub>\<T>_step_stgy:
       cdcl_bnb_stgy.intros ocdcl\<^sub>W_o.intros)
 
 (*TODO: no step lemmas*)
+
+(*Locale ops experiments*)
+lemma \<open>CDCL_W_Implementation.skip S T \<longleftrightarrow> skip S T\<close> by auto
+
 lemma mset_skip_skip: \<open>cdcl\<^sub>W_restart_mset.skip S T \<longleftrightarrow> skip S T\<close>
   unfolding cdcl\<^sub>W_restart_mset.skip.simps skip.simps 
   by (cases S; cases T) (auto simp: trail.simps conflicting.simps cdcl\<^sub>W_restart_mset_state_eq_eq tl_trail.simps)
@@ -414,6 +414,7 @@ lemma mset_skip_skip: \<open>cdcl\<^sub>W_restart_mset.skip S T \<longleftrighta
 lemma mset_resolve_resolve: \<open>cdcl\<^sub>W_restart_mset.resolve S T \<longleftrightarrow> resolve S T\<close>
   unfolding cdcl\<^sub>W_restart_mset.resolve.simps resolve.simps 
   by (cases S; cases T) (auto simp: trail.simps conflicting.simps cdcl\<^sub>W_restart_mset_state_eq_eq tl_trail.simps update_conflicting.simps)
+(*-----------------------*)
 
 lemma do_skip_step_no_absI: \<open>no_step skip (toS S) \<Longrightarrow> no_step skip (abs_state (toS S))\<close>
   unfolding skip.simps 
@@ -533,14 +534,14 @@ proof
         then show \<open>False\<close> using 2 by auto
       next
         assume none: \<open>\<T>_solver (map lit_of (raw_trail S)) = None\<close>
-        have cons: \<open>consistent_interp (set (map lit_of (raw_trail S)))\<close>
+        have cons: \<open>consistent_interp (set (map lit_of (raw_trail S)))\<close> 
           using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def 
               cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def apply (cases S; auto)
           by (metis image_set lits_of_map_convert set_lit_of_is_lits_of_l)
         have strange: \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (abs_state (toS S))\<close>
           using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def by auto
         have atm: \<open>atm_of ` set (map lit_of (raw_trail S)) \<subseteq> atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
-          sorry (*TODO*)
+          using strange unfolding  cdcl\<^sub>W_restart_mset.no_strange_atm_def lits_of_def by (force simp: image_image)
         have tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {# C #}\<close> using 1 set_mset_simple_clss_theory
           by (auto simp: conflicting_clss_def theory_entailed_clauses_def simple_clss_theory_def)
         have atms: \<open>atms_of C \<subseteq> atm_of ` (set (map lit_of (raw_trail S)))\<close> using 3 inv 
@@ -565,63 +566,55 @@ qed
 thm backtrack_backtrack
 thm cdcl\<^sub>W_bj.simps
 thm do_cdcl_step_no
+
+inductive_cases cdcl_bnb_stgyE: \<open>cdcl_bnb_stgy S T\<close>
 lemma do_cdcl\<^sub>\<T>_step_no:
   assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
        solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close> and
            st: \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = S\<close>
-  shows \<open>no_step cdcl_bnb_stgy (toS S)\<close>
+         shows \<open>no_step cdcl_bnb_stgy (toS S)\<close>
 proof -
-  have conj: \<open>(do_conflict_step S = S) \<and> (do_propagate_step S = S) \<and> (do_skip_step S = S) \<and> (do_resolve_step S = S)
-        \<and> (do_backtrack_step S = S) \<and> (do_decide_step S = S) \<and> (do_conflict_opt_step \<T>_solver S = S)\<close>
-    using st unfolding do_cdcl\<^sub>\<T>_step_def
-    by (auto simp: Let_def split: if_split_asm)
-  then have d_no: \<open>(do_conflict_step S = S)\<close>  
+  have d_no: \<open>(do_conflict_step S = S)\<close>  
                   \<open>(do_propagate_step S = S)\<close>  
                   \<open>(do_skip_step S = S)\<close> 
                   \<open>(do_resolve_step S = S)\<close>  
                   \<open>(do_backtrack_step S = S)\<close>  
                   \<open>(do_decide_step S = S)\<close>  
                   \<open>(do_conflict_opt_step \<T>_solver S = S)\<close>
-    by auto
+    using st unfolding do_cdcl\<^sub>\<T>_step_def
+    by (auto simp: Let_def split: if_split_asm)
   show ?thesis
   proof
     fix S'
     show \<open>\<not> cdcl_bnb_stgy (toS S) S'\<close>
     proof
-      assume \<open>cdcl_bnb_stgy (toS S) S'\<close>
+      assume H: \<open>cdcl_bnb_stgy (toS S) S'\<close>
       then show \<open>False\<close>
       proof (cases rule: cdcl_bnb_stgy.cases)
-        case cdcl_bnb_conflict
-        then show ?thesis using do_conflict_step_no_step[OF d_no(1)] by auto 
-      next
-        case cdcl_bnb_propagate
-        then show ?thesis using do_propagate_step_no_step[OF d_no(2)] by auto
-      next
-        case cdcl_bnb_conflict_opt
-        then show ?thesis using do_conflict_opt_step_no[OF d_no(7) inv solver] by auto
-      next
         case cdcl_bnb_other'
         then show ?thesis proof (cases rule: ocdcl\<^sub>W_o_all_rules_induct)
           case (decide T)
-          then show ?thesis using do_decide_step_no[OF d_no(6)] by auto
+          then show ?thesis using do_decide_step_no[OF d_no(6)] by blast
         next
           case (backtrack T)
-          have \<open>no_step skip (toS S)\<close> \<open>no_step resolve (toS S)\<close>
-            using do_skip_step_no[OF d_no(3)] do_resolve_step_no[OF d_no(4)] by auto
           then show ?thesis using do_obacktrack_step_no[OF d_no(5) inv] backtrack
+              do_skip_step_no[OF d_no(3)] do_resolve_step_no[OF d_no(4)] 
             by blast 
         next
           case (skip T)
-          then show ?thesis using do_skip_step_no[OF d_no(3)] by auto
+          then show ?thesis using do_skip_step_no[OF d_no(3)] by blast
         next
           case (resolve T)
-          then show ?thesis using do_resolve_step_no[OF d_no(4)] by auto
+          then show ?thesis using do_resolve_step_no[OF d_no(4)] by blast
         qed
-      qed
+      qed (use H inv solver st d_no in \<open>blast dest: do_conflict_step_no_step do_conflict_step_no_step
+  do_propagate_step_no_step do_conflict_opt_step_no do_resolve_step_no do_skip_step_no \<close>)+
     qed
   qed
 qed
-        
+
+thm do_conflict_step_no_step
+
 (*by (auto split: if_split_asm elim: cdcl\<^sub>W_bjE
     simp add: Let_def cdcl\<^sub>W_bj.simps cdcl\<^sub>W.simps do_conflict_step
     do_propagate_step do_conflict_step_no_step do_propagate_step_no_step
@@ -634,6 +627,37 @@ lemma do_cdcl\<^sub>\<T>_step_inv:
            inv: \<open>inv\<^sub>\<T> S\<close> and 
         solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
       shows \<open>inv\<^sub>\<T> S'\<close>
+proof -
+  have stgy: \<open>stgy_step\<^sub>\<T> S S'\<close>
+    using do_cdcl\<^sub>\<T>_step_stgy assms by fastforce 
+  have smaller: \<open>no_smaller_propa (toS S')\<close>
+    using stgy cdcl_bnb_stgy_no_smaller_propa assms by auto
+  have \<open>cdcl_bnb (toS S) (toS S')\<close>
+    using stgy cdcl_bnb_stgy_cdcl_bnb by auto
+  then have \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S'))\<close>
+    using cdcl_bnb_stgy_all_struct_inv inv by auto
+  then show ?thesis
+    using smaller by auto
+qed
+
+lemma cdcl\<^sub>\<T>_is_wf:
+  shows \<open>wf {(S', S). (toS' S', toS' S) \<in> {(T, S). cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}}\<close>
+  using wf_if_measure_f[OF wf_cdcl\<^sub>\<T>, of \<open>toS'\<close>] by auto
+
+(*
+theorem DPLL_T_partial_correct:
+  assumes run: \<open>DPLL_T_partial \<T>_solver ([], N) = (Ms, N')\<close>
+    and state: \<open>toS Ms N' = (M, N'')\<close>
+    and solver: \<open>\<T>_solver_correct \<T>_solver P N\<close>
+  shows \<open>(M \<Turnstile>asm N'' \<and> lits_of_l M \<Turnstile>\<^sub>\<T> P) \<longleftrightarrow> satisfiable\<^sub>\<T> P (set_mset N'')\<close>*)
+
+theorem cdcl\<^sub>\<T>_partial_correct:
+  assumes run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver ([], N, [], None) = S\<close> and
+        state: \<open>toS S = S'\<close> and
+       solver: \<open>\<T>_solver_correct \<T>_solver N\<close>
+  shows \<open>(conflicting S' = Some {#} \<and> unsatisfiable\<^sub>\<T> (set_mset (init_clss S'))) \<or>
+         (conflicting S' = None \<and> trail S' \<Turnstile>asm N' \<and> lits_of_l (trail S') \<Turnstile>\<^sub>\<T> P \<and>
+          satisfiable\<^sub>\<T> (set_mset N'))\<close>
   sorry
 
 end
