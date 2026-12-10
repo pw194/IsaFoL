@@ -2,7 +2,6 @@ theory CDCL_T_Implementation
   imports CDCL_T CDCL.CDCL_W_Implementation
 begin
 
-
 (*TODO: Move*)
 lemma set_lit_of_is_lits_of_l: \<open>set (map lit_of Ms) = lits_of_l Ms\<close> 
   by (simp add: lits_of_def)
@@ -27,7 +26,7 @@ definition do_conflict_opt_step :: \<open>('v literal list \<Rightarrow> 'v lite
   anyways, due to how I set up the locale)*)
 definition state\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state \<Rightarrow>
     ('v, 'v clause) ann_lits \<times> 'v clauses \<times> 'v clauses \<times> 'v clause option \<times> unit \<times> unit\<close> where
-  \<open>state\<^sub>\<T> S = (raw_trail S, raw_init_clss S, raw_learned_clss S, raw_conflicting S, (), ())\<close>
+  \<open>state\<^sub>\<T> S = (trail S, init_clss S, learned_clss S, conflicting S, (), ())\<close>
 
 (*Main functions*)
 
@@ -51,17 +50,23 @@ locale cdcl\<^sub>\<T>_impl =
 begin
 
 sublocale conflict_driven_clause_learning\<^sub>\<T>
-  \<open>(=)\<close>
+  \<open>(\<sim>m)\<close>
   state\<^sub>\<T>
-  raw_trail raw_init_clss raw_learned_clss raw_conflicting
-  \<open>\<lambda>L (M, S). (L # M, S)\<close>
-  \<open>\<lambda>(M, S). (tl M, S)\<close>
-  \<open>\<lambda>C (M, N, U, S). (M, N, add_mset C U, S)\<close>
-  \<open>\<lambda>C (M, N, U, S). (M, removeAll_mset C N, removeAll_mset C U, S)\<close>
-  \<open>\<lambda>D (M, N, U, _). (M, N, U, D)\<close>
-  \<open>\<lambda>N. ([], N, {#}, None)\<close>
+  trail init_clss learned_clss conflicting
+  cons_trail
+  tl_trail
+  add_learned_cls
+  remove_cls
+  update_conflicting
+  init_state
   theory_entails_clauses theory_check P
-  by unfold_locales (auto simp: state\<^sub>\<T>_def state\<^sub>W_ops.additional_info_def)
+  by unfold_locales
+    (auto simp: state\<^sub>\<T>_def state_def cdcl\<^sub>W_restart_mset_state_eq_eq state\<^sub>W_ops.additional_info_def[of state\<^sub>\<T>]
+       cdcl\<^sub>W_restart_mset.tl_trail_add_learned_cls_commute[unfolded cdcl\<^sub>W_restart_mset_state_eq_eq]
+       cdcl\<^sub>W_restart_mset.tl_trail_update_conflicting[unfolded cdcl\<^sub>W_restart_mset_state_eq_eq]
+       cdcl\<^sub>W_restart_mset.update_conflicting_update_conflicting[unfolded cdcl\<^sub>W_restart_mset_state_eq_eq]
+       cdcl\<^sub>W_restart_mset.update_conflicting_itself[unfolded cdcl\<^sub>W_restart_mset_state_eq_eq] 
+        simp del: cdcl\<^sub>W_restart_mset.state_simp)
 
 declare state_simp[simp del]
 
@@ -127,7 +132,7 @@ proof (induction S rule: do_resolve_step.induct)
   have "every_mark_is_a_conflict (toS (Propagated L C # M, N, U, Some D))"
     using 1(2) unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def
      cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_conflicting_def by simp
-  then have "L \<in> set C" by fastforce
+  then have "L \<in> set C" by (fastforce simp: cdcl\<^sub>W_restart_mset_state)
   then obtain C' where C: "mset C = add_mset L C'"
     by (metis in_multiset_in_set insert_DiffM)
   obtain D' where D: "mset D = add_mset (-L) D'"
@@ -144,7 +149,7 @@ proof (induction S rule: do_resolve_step.induct)
      (map convert M, mset `# mset N, mset `# mset U,
        Some (((mset D - {#-L#}) \<union># (mset C - {#L#}))))"
   unfolding resolve.simps
-  by (simp add: C D)
+  by (simp add: C D cdcl\<^sub>W_restart_mset_state)
   moreover have
     "(map convert (Propagated L C # M), mset `# mset N, mset `# mset U, Some (mset D))
      = toS (Propagated L C # M, N, U, Some D)"
@@ -153,7 +158,7 @@ proof (induction S rule: do_resolve_step.induct)
     have "distinct_mset (mset C)" and "distinct_mset (mset D)"
       using 1(2) unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def 
         cdcl\<^sub>W_restart_mset.distinct_cdcl\<^sub>W_state_def 
-        by auto
+        by (auto simp: cdcl\<^sub>W_restart_mset_state )
     then have "(mset C - {#L#}) \<union># (mset D - {#- L#}) =
       remdups_mset (mset C - {#L#} + (mset D - {#- L#}))"
       by (auto simp: distinct_mset_rempdups_union_mset)
@@ -191,7 +196,7 @@ next
     using db fd unfolding S E by (auto split: option.splits)
   have "no_dup M"
     using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def S
-    by (auto simp: comp_def)
+    by (auto simp: comp_def cdcl\<^sub>W_restart_mset_state )
   then obtain M1 K c where
     M1: "M2 = Decided K # M1" and lev_K: "get_level M K = j + 1" and
     c: "M = c @ M2"
@@ -211,7 +216,7 @@ next
     M_C: \<open>M \<Turnstile>as CNot (mset C)\<close> and
     lev_inv: "cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv (abs_state (toS S))"
     using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clause_alt_def S E
-      cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_conflicting_def by auto
+      cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_conflicting_def by (auto simp: cdcl\<^sub>W_restart_mset_state )
   obtain M2' where M2': "(M2, M2') \<in> set (get_all_ann_decomposition M)"
     using bt_cut_in_get_all_ann_decomposition[OF \<open>no_dup M\<close> M2] by metis
   have decomp:
@@ -223,22 +228,22 @@ next
   have decomp':
     "(Decided K # (map convert M1),
       (map convert M2')) \<in>
-      set (get_all_ann_decomposition (raw_trail (toS S)))"
+      set (get_all_ann_decomposition (trail (toS S)))"
     using imageI[of _ _ "\<lambda>(a, b). (map convert a, map convert b)", OF M2'] j
-    unfolding S E M1 by (simp add: get_all_ann_decomposition_map_convert)
+    unfolding S E M1 by (simp add: cdcl\<^sub>W_restart_mset_state get_all_ann_decomposition_map_convert)
   show ?case 
     apply (rule obacktrack_rule[of \<open>toS S\<close> L \<open>remove1_mset L (mset C)\<close> K \<open>(map convert M1)\<close> \<open>(map convert M2')\<close> \<open>remove1_mset L (mset C)\<close> j])
-    subgoal using \<open>L \<in> set C\<close> unfolding S E M1 by auto
-    subgoal using M2' decomp unfolding S by auto
-    subgoal using levL unfolding S E M1 by auto
+    subgoal using \<open>L \<in> set C\<close> unfolding S E M1 by (auto simp: cdcl\<^sub>W_restart_mset_state)
+    subgoal using M2' decomp unfolding S by (auto simp: cdcl\<^sub>W_restart_mset_state)
+    subgoal using levL unfolding S E M1 by (auto simp: cdcl\<^sub>W_restart_mset_state)
     subgoal using \<open>L \<in> set C\<close> levL \<open>get_maximum_level M (mset C) = count_decided M\<close>
-      unfolding S E M1 by auto
-    subgoal using j unfolding S E M1 by auto
-    subgoal using \<open>L \<in> set C\<close> lev_K unfolding S E M1 by auto
-    subgoal using S confl fd M2 M1 decomp \<open>L \<in> set C\<close> by (auto simp: reduce_trail_to' M2 c)
+      unfolding S E M1 by (auto simp: cdcl\<^sub>W_restart_mset_state)
+    subgoal using j unfolding S E M1 by (auto simp: cdcl\<^sub>W_restart_mset_state)
+    subgoal using \<open>L \<in> set C\<close> lev_K unfolding S E M1 by (auto simp: cdcl\<^sub>W_restart_mset_state)
+    subgoal using S confl fd M2 M1 decomp \<open>L \<in> set C\<close> by (auto simp: cdcl\<^sub>W_restart_mset_reduce_trail_to M2 c)
     subgoal using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def S
       using C S clss_C by (metis add_mset_diff_bothsides diff_empty) 
-    subgoal using S confl fd M2 M1 decomp \<open>L \<in> set C\<close> by (auto simp: reduce_trail_to' M2 c)
+    subgoal using S confl fd M2 M1 decomp \<open>L \<in> set C\<close> by (auto simp: cdcl\<^sub>W_restart_mset_state cdcl\<^sub>W_restart_mset_reduce_trail_to M2 c)
     done
 qed
 thm do_backtrack_step
@@ -248,64 +253,21 @@ lemma do_backtrack_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Lon
 lemma do_decide_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> do_decide_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_decide_step S)\<close>
   by (simp add: cdcl_bnb_stgy.simps do_decide_step ocdcl\<^sub>W_o.simps)
 
-(*TODO: Simplify*)
-lemma cut_toS_commute: \<open>(toS ((cut_trail_wrt_clause_impl (set C) M), N, U, E)) = (cut_trail_wrt_clause (mset C) (map convert M) (toS (M, N, U, E)))\<close>
-proof (induction M)
-  case Nil
-  then show ?case by auto
-next
-  case (Cons Lit M)
-  then show ?case proof (cases \<open>Lit\<close>)
-    case (Decided L)
-    then show ?thesis proof (cases \<open>- L \<in> (set C)\<close>)
-      case True
-      then show ?thesis
-        using Decided by auto 
-    next
-      case False
-      then show ?thesis
-        using Decided Cons by auto 
-    qed
-  next
-    case (Propagated L D)
-    then show ?thesis proof (cases \<open>-L \<in> (set C)\<close>)
-      case True
-      then show ?thesis using Propagated by auto
-    next
-      case False
-      then show ?thesis using Propagated Cons by auto
-    qed
-  qed
-qed
+lemma cut_toS_commute:
+  \<open>toS (cut_trail_wrt_clause_impl (set C) M, N, U, E) =
+   cut_trail_wrt_clause (mset C) (map convert M) (toS (M, N, U, E))\<close>
+  by (induction M rule: ann_lit_list_induct) (auto simp: cdcl\<^sub>W_restart_mset_state)
 
-(*TODO: Simplify*)
-lemma cut_update_commute: \<open>raw_update_conflicting (Some (mset (remdups (map uminus \<eta>)))) (cut_trail_wrt_clause (mset (remdups (map uminus \<eta>))) (map convert M) (toS (M, N, U, None))) =
-    cut_trail_wrt_clause (mset (remdups (map uminus \<eta>))) (map convert M) (toS (M, N, U, Some (remdups (map uminus \<eta>))))\<close>
-proof (induction M)
-  case Nil
-  then show ?case by auto
-next
-  case (Cons Lit M)
-  then show ?case proof (cases \<open>Lit\<close>)
-    case (Decided L)
-    then show ?thesis proof (cases \<open>L \<in># (mset (remdups (map uminus \<eta>)))\<close>)
-      case True
-      then show ?thesis using Cons cut_trail_wrt_clause.simps Decided by auto
-    next
-      case False
-      then show ?thesis using Cons cut_trail_wrt_clause.simps Decided by auto
-    qed
-  next
-    case (Propagated L D)
-    then show ?thesis proof (cases \<open>L \<in># (mset (remdups (map uminus \<eta>)))\<close>)
-      case True
-      then show ?thesis using Cons cut_trail_wrt_clause.simps Propagated by auto
-    next
-      case False
-      then show ?thesis using Cons cut_trail_wrt_clause.simps Propagated by auto
-    qed
-  qed 
-qed
+lemma cut_update_commute:
+  \<open>update_conflicting (Some (mset (remdups (map uminus \<eta>))))
+     (cut_trail_wrt_clause (mset (remdups (map uminus \<eta>))) (map convert M) (toS (M, N, U, None))) =
+   cut_trail_wrt_clause (mset (remdups (map uminus \<eta>))) (map convert M)
+     (toS (M, N, U, Some (remdups (map uminus \<eta>))))\<close>
+  by (induction M rule: ann_lit_list_induct) (auto simp: cdcl\<^sub>W_restart_mset_state)
+
+lemma update_conflicting_update_conflicting_eq[simp]:
+  \<open>update_conflicting D (update_conflicting D' S) = update_conflicting D S\<close>
+  by (cases S) (auto simp: cdcl\<^sub>W_restart_mset_state)
 
 lemma do_conflict_opt_step\<^sub>\<T>:
   assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
@@ -316,11 +278,12 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
   case (1 M N U E)
   have init: \<open>(raw_trail S, raw_init_clss S, raw_learned_clss S, raw_conflicting S) = (M, N, U, None)\<close>
     using 1 by auto
-  have init': \<open>(raw_trail (toS S), raw_init_clss (toS S), raw_learned_clss (toS S), raw_conflicting (toS S)) 
-          = (map convert M, mset (map mset N), mset (map mset U), None)\<close> using 1 by auto
+  have init': \<open>(trail (toS S), init_clss (toS S), learned_clss (toS S), conflicting (toS S)) 
+          = (map convert M, mset (map mset N), mset (map mset U), None)\<close> using 1 by (auto simp: cdcl\<^sub>W_restart_mset_state)
   have init_M': \<open>lits_of_l (trail (abs_state (toS S))) = (set (map lit_of M))\<close>
-    using 1 unfolding abs_state_def apply simp
-    by (metis lits_of_def lits_of_map_convert trail.simps) 
+    using 1 unfolding abs_state_def apply (simp add: cdcl\<^sub>W_restart_mset_state)
+    by (metis list.set_map lits_of_map_convert set_lit_of_is_lits_of_l)
+    
   show ?case proof (cases \<open>\<T>_solver (map lit_of M)\<close>)
     case None
     then have \<open>(do_conflict_opt_step \<T>_solver S) = S\<close> using 1 by (auto simp: do_conflict_opt_step_def)
@@ -347,7 +310,7 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
       by blast+ 
 
     (*We need ?D to be in our theory lemmas*)
-    have h1: \<open>atms_of ?D \<subseteq> atms_of_mm (raw_init_clss (toS S))\<close>
+    have h1: \<open>atms_of ?D \<subseteq> atms_of_mm (init_clss (toS S))\<close>
       using atms init' set_lit_of_is_lits_of_l sub by fastforce
     have h2: \<open>distinct_mset ?D\<close>
       by auto
@@ -359,11 +322,11 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
       using h1 h2 h3 tent by auto 
 
     (*The clause is falsified*)
-    have \<open>(raw_trail (toS S)) = map convert M\<close>
-      using init by (metis raw_trail_conv state_conv toS.simps)
-    then have \<open>\<forall>L \<in># ?D. (-L) \<in> (lits_of_l (raw_trail (toS S)))\<close>
+    have \<open>(trail (toS S)) = map convert M\<close>
+      using init' by auto 
+    then have \<open>\<forall>L \<in># ?D. (-L) \<in> (lits_of_l (trail (toS S)))\<close>
       using lits_of_map_convert sub by fastforce
-    then have cnot: \<open>raw_trail (toS S) \<Turnstile>as CNot ?D\<close>
+    then have cnot: \<open>trail (toS S) \<Turnstile>as CNot ?D\<close>
       using true_annots_true_cls_def_iff_negation_in_model by blast
 
     (*Concrete and abstract trail cut matches*)
@@ -371,14 +334,14 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
       unfolding do_conflict_opt_step_def using Some 1 by (auto simp: Let_def split: prod.splits)
     also have \<open>... = (cut_trail_wrt_clause ?D (map convert M) (toS (M, N, U, Some ?Ds)))\<close>
       using cut_toS_commute[of ?Ds M N U \<open>Some ?Ds\<close>] by auto 
-    also have \<open>... = (raw_update_conflicting (Some ?D) (cut_trail_wrt_clause ?D (map convert M) (toS (M, N, U, None))))\<close>
+    also have \<open>... = (update_conflicting (Some ?D) (cut_trail_wrt_clause ?D (map convert M) (toS (M, N, U, None))))\<close>
       using cut_update_commute by auto 
-    also have \<open>... = (raw_update_conflicting (Some ?D) (cut_trail_wrt_clause ?D (raw_trail (toS S)) (toS S)))\<close>
+    also have \<open>... = (update_conflicting (Some ?D) (cut_trail_wrt_clause ?D (trail (toS S)) (toS S)))\<close>
       using init' init by (simp add: 1(1)) 
-    also have \<open>... = (raw_update_conflicting (Some ?D) (reduce_trail_wrt_clause ?D (toS S)))\<close>
-      unfolding reduce_trail_wrt_clause_def by (simp add: local.update_conflicting_update_conflicting) 
+    also have \<open>... = (update_conflicting (Some ?D) (reduce_trail_wrt_clause ?D (toS S)))\<close>
+      unfolding reduce_trail_wrt_clause_def by (simp add: update_conflicting_update_conflicting) 
     finally show ?thesis using Some conflict_opt_rule[of ?D \<open>toS S\<close> \<open>(toS (do_conflict_opt_step \<T>_solver S))\<close>]
-        in_conf init init' cnot using conflict_opt.simps by blast  
+        in_conf init init' cnot using conflict_opt.simps by auto 
   qed
 next
   case (2 M N U E C)
@@ -389,7 +352,6 @@ lemma do_conflict_opt_step_stgy\<^sub>\<T>: \<open>all_struct_inv\<^sub>\<T> S \
       \<Longrightarrow> (do_conflict_opt_step \<T>_solver S) \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_conflict_opt_step \<T>_solver S)\<close>
   using cdcl_bnb_conflict_opt do_conflict_opt_step\<^sub>\<T> by auto
 
-thm do_cdcl_step
 lemma do_cdcl\<^sub>\<T>_step_stgy:
   assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
        solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close> and
@@ -402,27 +364,13 @@ lemma do_cdcl\<^sub>\<T>_step_stgy:
       do_decide_step_stgy\<^sub>\<T> do_conflict_step_no_step do_propagate_step_no_step
       cdcl_bnb_stgy.intros ocdcl\<^sub>W_o.intros)
 
-(*TODO: no step lemmas*)
-
-(*Locale ops experiments*)
-lemma \<open>CDCL_W_Implementation.skip S T \<longleftrightarrow> skip S T\<close> by auto
-
-lemma mset_skip_skip: \<open>cdcl\<^sub>W_restart_mset.skip S T \<longleftrightarrow> skip S T\<close>
-  unfolding cdcl\<^sub>W_restart_mset.skip.simps skip.simps 
-  by (cases S; cases T) (auto simp: trail.simps conflicting.simps cdcl\<^sub>W_restart_mset_state_eq_eq tl_trail.simps)
-
-lemma mset_resolve_resolve: \<open>cdcl\<^sub>W_restart_mset.resolve S T \<longleftrightarrow> resolve S T\<close>
-  unfolding cdcl\<^sub>W_restart_mset.resolve.simps resolve.simps 
-  by (cases S; cases T) (auto simp: trail.simps conflicting.simps cdcl\<^sub>W_restart_mset_state_eq_eq tl_trail.simps update_conflicting.simps)
-(*-----------------------*)
-
 lemma do_skip_step_no_absI: \<open>no_step skip (toS S) \<Longrightarrow> no_step skip (abs_state (toS S))\<close>
   unfolding skip.simps 
-  by (cases S) (auto simp: abs_state_def)
+  by (cases S) (auto simp: cdcl\<^sub>W_restart_mset_state cdcl\<^sub>W_restart_mset_state_eq_eq)
 
 lemma do_resolve_step_no_absI: \<open>no_step resolve (toS S) \<Longrightarrow> no_step resolve (abs_state (toS S))\<close>
   unfolding resolve.simps 
-  by (cases S) (auto simp: abs_state_def) 
+  by (cases S) (auto simp: cdcl\<^sub>W_restart_mset_state cdcl\<^sub>W_restart_mset_state_eq_eq) 
 
 lemma do_obacktrack_step_no: 
   assumes st: "do_backtrack_step S = S" and
@@ -431,13 +379,13 @@ lemma do_obacktrack_step_no:
   shows "no_step obacktrack (toS S)" 
 proof (rule ccontr, cases S, cases "raw_conflicting S", goal_cases)
   case 1
-  then show ?case using st by (auto split: option.splits elim: obacktrackE)
+  then show ?case using st by (auto simp: cdcl\<^sub>W_restart_mset_state split: option.splits elim: obacktrackE)
 next
   case (2 M N U E C) note bt = this(1) and S = this(2) and confl = this(3)
   have E: "E = Some C" using S confl by auto
   have ns': \<open>no_step (cdcl\<^sub>W_restart_mset.skip) (abs_state (toS S))\<close> \<open>no_step (cdcl\<^sub>W_restart_mset.resolve) (abs_state (toS S))\<close>
-    apply (simp add: do_skip_step_no_absI mset_skip_skip ns(1))
-    by (simp add: do_resolve_step_no_absI mset_resolve_resolve ns(2))
+    apply (simp add: do_skip_step_no_absI ns(1))
+    by (simp add: do_resolve_step_no_absI ns(2))
   then obtain T' where \<open>cdcl\<^sub>W_restart_mset.simple_backtrack (abs_state (toS S)) T'\<close>
     using cdcl\<^sub>W_restart_mset.no_analyse_backtrack_Ex_simple_backtrack[of \<open>abs_state (toS S)\<close>]
       backtrack_backtrack[of \<open>toS S\<close>] bt inv ns unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def
@@ -445,35 +393,35 @@ next
   then obtain K j M1 M2 L D where
     CE: "map_option mset (raw_conflicting S) = Some (add_mset L D)" and
     decomp: "(Decided K # M1, M2) \<in> set (get_all_ann_decomposition (raw_trail S))" and
-    levL: "get_level (raw_trail S) L =  count_decided (raw_trail (toS S))" and
+    levL: "get_level (raw_trail S) L =  count_decided (trail (toS S))" and
     k: "get_level (raw_trail S) L = get_maximum_level (raw_trail S) (add_mset L D)" and
     j: "get_maximum_level (raw_trail S) D \<equiv> j" and
     lev_K: "get_level (raw_trail S) K = Suc j"
     apply clarsimp
     apply (elim cdcl\<^sub>W_restart_mset.simple_backtrackE)
     apply (cases S)
-    by (auto simp add: get_all_ann_decomposition_map_convert reduce_trail_to
+    by (auto simp add: cdcl\<^sub>W_restart_mset_state get_all_ann_decomposition_map_convert reduce_trail_to
       Decided_convert_iff)
   obtain c where c: "raw_trail S = c @ M2 @ Decided K # M1"
     using decomp by blast
   have n_d: "no_dup M"
     using inv S unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def
-    by (auto simp: comp_def)
-  then have "count_decided (raw_trail (toS S)) > j"
+    by (auto simp: cdcl\<^sub>W_restart_mset_state comp_def)
+  then have "count_decided (trail (toS S)) > j"
     using j count_decided_ge_get_maximum_level[of "raw_trail S" "D"]
     count_decided_ge_get_level[of "raw_trail S" K] decomp lev_K
-    unfolding k S by (auto simp: get_all_ann_decomposition_map_convert)
+    unfolding k S by (auto simp: cdcl\<^sub>W_restart_mset_state get_all_ann_decomposition_map_convert)
   have CD: "mset C =  add_mset L D"
     using CE confl by auto
   then have L_C: \<open>L \<in> set C\<close>
     using set_mset_mset by fastforce
-  have "find_level_decomp M C [] (count_decided (raw_trail (toS S))) \<noteq> None"
+  have "find_level_decomp M C [] (count_decided (trail (toS S))) \<noteq> None"
     apply rule
     apply (drule find_level_decomp_none[of _ _ _ _ L \<open>remove1 L C\<close>])
-    using L_C CD \<open>count_decided (raw_trail (toS S)) > j\<close> mset_eq_setD S levL unfolding k[symmetric] j[symmetric]
+    using L_C CD \<open>count_decided (trail (toS S)) > j\<close> mset_eq_setD S levL unfolding k[symmetric] j[symmetric]
     by (auto simp: ac_simps)
-  then obtain L' j' where fd_some: "find_level_decomp M C [] (count_decided (raw_trail (toS S))) = Some (L', j')"
-    by (cases "find_level_decomp M C [] (count_decided (raw_trail (toS S)))") auto
+  then obtain L' j' where fd_some: "find_level_decomp M C [] (count_decided (trail (toS S))) = Some (L', j')"
+    by (cases "find_level_decomp M C [] (count_decided (trail (toS S)))") auto
   have L': "L' = L"
   proof (rule ccontr)
     assume "\<not> ?thesis"
@@ -483,7 +431,7 @@ next
     then have "get_level M L' \<le> get_maximum_level M D"
       using get_maximum_level_ge_get_level by blast
     then show False
-      using \<open>count_decided (raw_trail (toS S)) > j\<close> j
+      using \<open>count_decided (trail (toS S)) > j\<close> j
         find_level_decomp_some[OF fd_some] S by auto
   qed
   then have j': "j' = j" using find_level_decomp_some[OF fd_some] j S CD by auto
@@ -503,7 +451,7 @@ next
       using n_d cM S lev_K S apply blast+
     using lev_K S by auto
   show ?case using st n_d fd_some L' j' btc_none unfolding S E
-    by (auto dest: bt_cut_some_decomp)
+    by (auto simp: cdcl\<^sub>W_restart_mset_state dest: bt_cut_some_decomp)
 qed
 
 lemma do_conflict_opt_step_no: 
@@ -517,43 +465,44 @@ proof
   proof
     assume \<open>conflict_opt (toS S) S'\<close>
     then obtain C where 1: \<open>C \<in># conflicting_clss (toS S)\<close> and 
-                        2: \<open>raw_conflicting (toS S) = None\<close> and 
-                        3: \<open>raw_trail (toS S) \<Turnstile>as CNot C\<close> and
-                        4: \<open>S' = raw_update_conflicting (Some C) (reduce_trail_wrt_clause C (toS S))\<close>
-      by (elim conflict_optE)
+                        2: \<open>conflicting (toS S) = None\<close> and 
+                        3: \<open>trail (toS S) \<Turnstile>as CNot C\<close> and
+                        4: \<open>S' = update_conflicting (Some C) (reduce_trail_wrt_clause C (toS S))\<close>
+      by (elim conflict_optE; auto simp: cdcl\<^sub>W_restart_mset_state_eq_eq )
     have \<open>do_conflict_opt_step \<T>_solver S \<noteq> S\<close>
     proof(rule ccontr)
       assume \<open>\<not> do_conflict_opt_step \<T>_solver S \<noteq> S\<close>
       then have \<open>do_conflict_opt_step \<T>_solver S = S\<close> by auto
-      then have \<open>(raw_conflicting (toS S)) \<noteq> None \<or> (\<T>_solver (map lit_of (raw_trail S)) = None)\<close>
+      then have \<open>(conflicting (toS S)) \<noteq> None \<or> (\<T>_solver (map lit_of (raw_trail S)) = None)\<close>
         unfolding do_conflict_opt_step_def 
         apply (cases S; auto split: prod.splits) 
-        using 2 by auto
+        using 2 by (auto simp: cdcl\<^sub>W_restart_mset_state)
       then show \<open>False\<close> proof (elim disjE)
-        assume \<open>raw_conflicting (toS S) \<noteq> None\<close>
+        assume \<open>conflicting (toS S) \<noteq> None\<close>
         then show \<open>False\<close> using 2 by auto
       next
         assume none: \<open>\<T>_solver (map lit_of (raw_trail S)) = None\<close>
         have cons: \<open>consistent_interp (set (map lit_of (raw_trail S)))\<close> 
           using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def 
-              cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def apply (cases S; auto)
+              cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def apply (cases S; auto simp: cdcl\<^sub>W_restart_mset_state)
           by (metis image_set lits_of_map_convert set_lit_of_is_lits_of_l)
         have strange: \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (abs_state (toS S))\<close>
           using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def by auto
         have atm: \<open>atm_of ` set (map lit_of (raw_trail S)) \<subseteq> atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
-          using strange unfolding  cdcl\<^sub>W_restart_mset.no_strange_atm_def lits_of_def by (force simp: image_image)
+          using strange unfolding cdcl\<^sub>W_restart_mset.no_strange_atm_def lits_of_def by (force simp: cdcl\<^sub>W_restart_mset_state image_image)
         have tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {# C #}\<close> using 1 set_mset_simple_clss_theory
           by (auto simp: conflicting_clss_def theory_entailed_clauses_def simple_clss_theory_def)
         have atms: \<open>atms_of C \<subseteq> atm_of ` (set (map lit_of (raw_trail S)))\<close> using 3 inv 
           unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.no_strange_atm_def
-          apply (cases S) apply auto using in_atms_neg_defined by (metis lits_of_def) 
+          apply (cases S) apply (auto simp: cdcl\<^sub>W_restart_mset_state)
+          by (metis cdcl\<^sub>W_restart_mset.in_atms_neg_defined lits_of_def)  
 
         have tcons: \<open>(set (map lit_of (raw_trail S))) \<Turnstile>\<^sub>\<T> P\<close>
           by (rule \<T>_solver_correctD1[OF solver cons atm none])
 
         have \<open>(set (map lit_of (raw_trail S))) \<Turnstile> C\<close>
           by (rule theory_model_sound[OF tcons tent atms])
-        then show \<open>False\<close> using 3 cons consistent_CNot_not by (cases S; auto)
+        then show \<open>False\<close> using 3 cons consistent_CNot_not by (cases S; auto simp: cdcl\<^sub>W_restart_mset_state)
           (simp add: consistent_CNot_not lits_of_def true_annots_true_cls) 
       qed
     qed
@@ -562,12 +511,6 @@ proof
   qed
 qed
 
-(*TODO: Simplify*)
-thm backtrack_backtrack
-thm cdcl\<^sub>W_bj.simps
-thm do_cdcl_step_no
-
-inductive_cases cdcl_bnb_stgyE: \<open>cdcl_bnb_stgy S T\<close>
 lemma do_cdcl\<^sub>\<T>_step_no:
   assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
        solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close> and
@@ -607,19 +550,11 @@ proof -
           case (resolve T)
           then show ?thesis using do_resolve_step_no[OF d_no(4)] by blast
         qed
-      qed (use H inv solver st d_no in \<open>blast dest: do_conflict_step_no_step do_conflict_step_no_step
-  do_propagate_step_no_step do_conflict_opt_step_no do_resolve_step_no do_skip_step_no \<close>)+
+      qed (use H inv solver st d_no in \<open>blast dest: do_conflict_step_no_step
+             do_propagate_step_no_step do_conflict_opt_step_no\<close>)+
     qed
   qed
 qed
-
-thm do_conflict_step_no_step
-
-(*by (auto split: if_split_asm elim: cdcl\<^sub>W_bjE
-    simp add: Let_def cdcl\<^sub>W_bj.simps cdcl\<^sub>W.simps do_conflict_step
-    do_propagate_step do_conflict_step_no_step do_propagate_step_no_step
-    elim!: cdcl\<^sub>W_o.cases
-    dest!: do_skip_step_no do_resolve_step_no do_backtrack_step_no do_decide_step_no)*)
 
 lemma do_cdcl\<^sub>\<T>_step_inv:
   assumes step: \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = S'\<close> and 
@@ -641,23 +576,16 @@ proof -
 qed
 
 lemma cdcl\<^sub>\<T>_is_wf:
-  shows \<open>wf {(S', S). (toS' S', toS' S) \<in> {(T, S). cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}}\<close>
-  using wf_if_measure_f[OF wf_cdcl\<^sub>\<T>, of \<open>toS'\<close>] by auto
-
-(*
-theorem DPLL_T_partial_correct:
-  assumes run: \<open>DPLL_T_partial \<T>_solver ([], N) = (Ms, N')\<close>
-    and state: \<open>toS Ms N' = (M, N'')\<close>
-    and solver: \<open>\<T>_solver_correct \<T>_solver P N\<close>
-  shows \<open>(M \<Turnstile>asm N'' \<and> lits_of_l M \<Turnstile>\<^sub>\<T> P) \<longleftrightarrow> satisfiable\<^sub>\<T> P (set_mset N'')\<close>*)
+  shows \<open>wf {(S', S). (toS S', toS S) \<in> {(T, S). cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}}\<close>
+  using wf_if_measure_f[OF wf_cdcl\<^sub>\<T>, of \<open>toS\<close>] by auto
 
 theorem cdcl\<^sub>\<T>_partial_correct:
   assumes run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver ([], N, [], None) = S\<close> and
-        state: \<open>toS S = S'\<close> and
+         dist: \<open>\<forall>C \<in> set N. distinct C\<close> and
        solver: \<open>\<T>_solver_correct \<T>_solver N\<close>
-  shows \<open>(conflicting S' = Some {#} \<and> unsatisfiable\<^sub>\<T> (set_mset (init_clss S'))) \<or>
-         (conflicting S' = None \<and> trail S' \<Turnstile>asm N' \<and> lits_of_l (trail S') \<Turnstile>\<^sub>\<T> P \<and>
-          satisfiable\<^sub>\<T> (set_mset N'))\<close>
+  shows \<open>(conflicting (toS S) = Some {#} \<and> unsatisfiable\<^sub>\<T> (set_mset (mset `# mset N))) \<or>
+         (conflicting (toS S) = None \<and> trail (toS S) \<Turnstile>asm mset `# mset N \<and>
+          lits_of_l (trail (toS S)) \<Turnstile>\<^sub>\<T> P \<and> satisfiable\<^sub>\<T> (set_mset (mset `# mset N)))\<close>
   sorry
 
 end

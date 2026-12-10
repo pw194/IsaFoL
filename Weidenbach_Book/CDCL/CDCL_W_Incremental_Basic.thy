@@ -34,12 +34,17 @@ definition cdcl\<^sub>W_add_clauses_nat :: \<open>nat cdcl\<^sub>W_restart_state
 
 paragraph \<open>Lemmas for code generation\<close>
 lemma cdcl\<^sub>W_add_clauses_preserves_all_struct_inv:
-  assumes \<open>cdcl\<^sub>W_all_struct_inv (toS S)\<close>
-  shows \<open>cdcl\<^sub>W_all_struct_inv (toS (cdcl\<^sub>W_add_clauses S clss))\<close>
-  using assms unfolding cdcl\<^sub>W_all_struct_inv_def
-  by (cases S; auto simp: no_strange_atm_def
-                          distinct_cdcl\<^sub>W_state_def
-                          distinct_mset_set_def)
+  assumes \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (toS S)\<close>
+  shows \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (toS (cdcl\<^sub>W_add_clauses S clss))\<close>
+  using assms unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def
+  apply (cases S; auto simp: cdcl\<^sub>W_restart_mset.no_strange_atm_def
+                          cdcl\<^sub>W_restart_mset.distinct_cdcl\<^sub>W_state_def
+                          distinct_mset_set_def cdcl\<^sub>W_restart_mset_state)
+  apply (metis cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_S0_cdcl\<^sub>W_restart init_state.simps)
+  apply (simp add: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_conflicting_def)
+  using cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clause_S0_cdcl\<^sub>W_restart
+  apply (simp add: conflicting.simps trail.simps)
+  by (metis cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clause_S0_cdcl\<^sub>W_restart init_state.simps) 
 
 lemma add_clauses_code[code abstract]:
   \<open>rough_state_from_init_state_of (cdcl\<^sub>W_add_clauses_nat S clss)
@@ -48,14 +53,14 @@ lemma add_clauses_code[code abstract]:
   apply (rule state_from_init_state_of_inverse; auto)
   subgoal
   proof (cases \<open>(rough_state_from_init_state_of S)\<close>)
-    have inv: \<open>cdcl\<^sub>W_all_struct_inv (toS (rough_state_from_init_state_of S))\<close>
+    have inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (toS (rough_state_from_init_state_of S))\<close>
       using rough_state_from_init_state_of[of \<open>S\<close>] by auto
     then show ?thesis
       using cdcl\<^sub>W_add_clauses_preserves_all_struct_inv[of \<open>(rough_state_from_init_state_of S)\<close>]
       by auto
   qed
   subgoal
-    by (cases \<open>(rough_state_from_init_state_of S)\<close>) auto
+    by (cases \<open>(rough_state_from_init_state_of S)\<close>) (auto simp: cdcl\<^sub>W_restart_mset_state)
   done
 
 subsubsection \<open>Correctness Theorem\<close>
@@ -79,10 +84,12 @@ theorem DPLL_tot_correct_inc:
     \<or> (D1 = Some {#} \<and> (unsatisfiable (set (map mset N0) \<union> set (map mset clss))))\<close> (is ?A) and
       \<open>satisfiable (set_mset N1) \<longleftrightarrow> satisfiable (set (map mset N0) \<union> set (map mset clss))\<close> (is ?B)
 proof -
-  have \<open>cdcl\<^sub>W_all_struct_inv (toS (rough_state_from_init_state_of S))\<close>
+  have \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (toS (rough_state_from_init_state_of S))\<close>
     using rough_state_from_init_state_of rough_state_of by auto
   then have H1: \<open>(\<forall>ys \<in> set N0. distinct ys) \<and> (\<forall>ys \<in> set U0. distinct ys) \<and> (\<forall>ys \<in> set (map remdups clss). distinct ys)\<close>
-    using A1 by (auto simp: cdcl\<^sub>W_all_struct_inv_def distinct_cdcl\<^sub>W_state_def distinct_mset_set_def)
+    using A1 by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def
+      cdcl\<^sub>W_restart_mset.distinct_cdcl\<^sub>W_state_def distinct_mset_set_def
+      cdcl\<^sub>W_restart_mset_state)
   obtain M' N' U' D' where
     H2: \<open>(M', N', U', D') = rough_state_from_init_state_of (cdcl\<^sub>W_add_clauses_nat S clss)\<close> and
     H3: \<open>M' = [] \<and> N' = N0 @ U0 @ map remdups clss \<and> U' = [] \<and> D' = None\<close>
@@ -92,12 +99,15 @@ proof -
   have sat_preserve: \<open>satisfiable (set (map mset N')) \<Longrightarrow> satisfiable (set (map mset N0) \<union> set (map mset clss))\<close>
     by (metis (no_types, lifting) H4 list.map_comp list.set_map satisfiable_carac true_clss_union
         true_raw_init_clss_remdups)
-  have reach_restart: \<open>cdcl\<^sub>W_restart\<^sup>*\<^sup>* (S0_cdcl\<^sub>W_restart (raw_init_clss (toS (rough_state_from_init_state_of S)))) (toS (rough_state_from_init_state_of S))\<close>
-    using rough_state_from_init_state_of[of S] rtranclp_cdcl\<^sub>W_stgy_rtranclp_cdcl\<^sub>W_restart by blast
-  have learned_is_entailed: \<open>cdcl\<^sub>W_learned_clauses_entailed_by_init (toS (rough_state_from_init_state_of S))\<close>
-    using rtranclp_cdcl\<^sub>W_learned_clauses_entailed[OF reach_restart] by auto
+  have reach_restart: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart\<^sup>*\<^sup>* (init_state (init_clss (toS (rough_state_from_init_state_of S)))) (toS (rough_state_from_init_state_of S))\<close>
+    using rough_state_from_init_state_of[of S] cdcl\<^sub>W_restart_mset.rtranclp_cdcl\<^sub>W_stgy_rtranclp_cdcl\<^sub>W_restart by blast
+  have learned_is_entailed: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init (toS (rough_state_from_init_state_of S))\<close>
+    using cdcl\<^sub>W_restart_mset.rtranclp_cdcl\<^sub>W_learned_clauses_entailed[OF reach_restart]
+    using cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_S0_cdcl\<^sub>W_restart cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clause_S0_cdcl\<^sub>W_restart
+      cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_init by blast 
   then have \<open>set (map mset N0) \<Turnstile>ps set (map mset U0)\<close>
-    using A1 by (auto simp: cdcl\<^sub>W_learned_clauses_entailed_by_init_def)
+    using A1 by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init_def
+      cdcl\<^sub>W_restart_mset_state)
   then have unsat_preserve: \<open>unsatisfiable (set (map mset N')) \<Longrightarrow> unsatisfiable (set (map mset N0) \<union> set (map mset clss))\<close>
     using unsatisfiable_remove_entailed[of \<open>set (map mset N0)\<close> \<open>set (map mset U0)\<close> \<open>set (map mset (map remdups clss))\<close>]
       by (metis (no_types, lifting) H1 H4 image_Un list.map_comp list.set_map remdups_eq satisfiable_mset_remdups(1))
