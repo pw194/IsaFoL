@@ -579,6 +579,15 @@ lemma cdcl\<^sub>\<T>_is_wf:
   shows \<open>wf {(S', S). (toS S', toS S) \<in> {(T, S). cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}}\<close>
   using wf_if_measure_f[OF wf_cdcl\<^sub>\<T>, of \<open>toS\<close>] by auto
 
+lemma cdcl\<^sub>\<T>_partial_wf_induct:
+  assumes stateS: \<open>S = (M, N, U, E)\<close> and
+          stateS': \<open>S'' = (M', N', U', E')\<close> and
+              inv: \<open>inv\<^sub>\<T>  S\<close> and
+           solver: \<open>\<T>_solver_correct \<T>_solver N\<close> and
+              run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver S = S''\<close>
+            shows \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S'' = S'' \<and> (cdcl_bnb_stgy\<^sup>*\<^sup>* (toS S) (toS S'')) \<and> N = N'\<close>
+  sorry
+
 theorem cdcl\<^sub>\<T>_partial_correct:
   assumes run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver ([], N, [], None) = S\<close> and
          dist: \<open>\<forall>C \<in> set N. distinct C\<close> and
@@ -587,7 +596,6 @@ theorem cdcl\<^sub>\<T>_partial_correct:
          (conflicting (toS S) = None \<and> trail (toS S) \<Turnstile>asm mset `# mset N \<and>
           lits_of_l (trail (toS S)) \<Turnstile>\<^sub>\<T> P \<and> satisfiable\<^sub>\<T> (set_mset (mset `# mset N)))\<close>
   sorry
-
 end
 
 declare cdcl\<^sub>\<T>_partial.simps[code]
