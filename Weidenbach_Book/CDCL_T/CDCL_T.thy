@@ -261,6 +261,11 @@ proof -
     unfolding no_strange_atm_def full_bnb_stgy_init_clss[OF full] by auto
 qed
 
+lemma init_state_inv\<^sub>\<T>:
+  \<open>distinct_mset_mset N \<Longrightarrow>
+   cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (init_state N)) \<and> no_smaller_propa (init_state N)\<close>
+  sorry
+
 theorem cdcl\<^sub>\<T>_final_state:
   assumes full: \<open>full cdcl_bnb_stgy (init_state N) T\<close> and 
           distinct: \<open>distinct_mset_mset N\<close>

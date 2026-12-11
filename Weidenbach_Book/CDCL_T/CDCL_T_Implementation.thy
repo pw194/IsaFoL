@@ -658,22 +658,62 @@ proof (induction S arbitrary: M U E rule: wf_induct_rule)
     have H: \<open>cdcl\<^sub>\<T>_partial \<T>_solver S' = S''\<close>
           using cdcl\<^sub>\<T>_partial.simps[of \<T>_solver S] False T_step less.prems(3)
           by auto      
-    have \<open>raw_init_clss S' = N\<close> sorry
-    then obtain M'' U'' E'' where pair: \<open>S' = (M'', N, U'', E'')\<close> 
+    have \<open>raw_init_clss S' = N\<close>
+      using less.prems(1) sndN by auto 
+    then obtain M'' U'' E'' where pair: \<open>S' = (M'', N, U'', E'')\<close>
+      using state_conv by blast 
     show ?thesis using  less(1)[OF wf_step pair inv_S' H]
       using T_step less.prems(3) step
       by (meson converse_rtranclp_into_rtranclp) 
   qed
 qed
 
+lemma init\<^sub>\<T>_inv\<^sub>\<T>:
+  assumes \<open>\<forall>C \<in> set N. distinct C\<close> 
+  shows \<open>inv\<^sub>\<T> ([], N, [], None)\<close>
+proof
+  have init: \<open>(toS ([], N, [], None)) = (init_state (mset `# mset N))\<close> 
+    by (simp add: init_state.simps) 
+  have \<open>distinct_mset_mset (mset `# mset N)\<close> using assms
+    by (simp add: distinct_mset_set_distinct)
+  then show \<open>all_struct_inv\<^sub>\<T> ([], N, [], None)\<close> using all_struct_inv_init init
+    by auto 
+next
+  show \<open>no_smaller_propa (toS ([], N, [], None))\<close>
+  unfolding no_smaller_propa_def by (simp add: trail.simps) 
+qed
+
 theorem cdcl\<^sub>\<T>_partial_correct:
-  assumes run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver ([], N, [], None) = S\<close> and
+  assumes run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver ([], N, [], None) = S'\<close> and
          dist: \<open>\<forall>C \<in> set N. distinct C\<close> and
        solver: \<open>\<T>_solver_correct \<T>_solver N\<close>
-  shows \<open>(conflicting (toS S) = Some {#} \<and> unsatisfiable\<^sub>\<T> (set_mset (mset `# mset N))) \<or>
-         (conflicting (toS S) = None \<and> trail (toS S) \<Turnstile>asm mset `# mset N \<and>
-          lits_of_l (trail (toS S)) \<Turnstile>\<^sub>\<T> P \<and> satisfiable\<^sub>\<T> (set_mset (mset `# mset N)))\<close>
-  sorry
+  shows \<open>(conflicting (toS S') = Some {#} \<and> unsatisfiable\<^sub>\<T> (set_mset (mset `# mset N))) \<or>
+         (conflicting (toS S') = None \<and> trail (toS S') \<Turnstile>asm mset `# mset N \<and>
+          lits_of_l (trail (toS S')) \<Turnstile>\<^sub>\<T> P \<and> satisfiable\<^sub>\<T> (set_mset (mset `# mset N)))\<close>
+proof -
+  obtain M' N' U' E' where state': \<open>S' = (M', N', U', E')\<close> by (cases S')
+  have init_inv: \<open>inv\<^sub>\<T> ([], N, [], None)\<close> by (rule init\<^sub>\<T>_inv\<^sub>\<T>[OF dist])
+  have init: \<open>(toS ([], N, [], None)) = (init_state (mset `# mset N))\<close>
+    by (simp add: init_state.simps) 
+  have fin: \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S' = S'\<close> and 
+ step_star: \<open>cdcl_bnb_stgy\<^sup>*\<^sup>* (toS ([], N, [], None)) (toS S')\<close> and 
+       NN': \<open>N = N'\<close> and 
+      inv': \<open>inv\<^sub>\<T> S'\<close>
+      using cdcl\<^sub>\<T>_partial_wf_induct[OF _ state' init_inv solver run]
+      by blast+
+    have struct': \<open>all_struct_inv\<^sub>\<T> S'\<close> using inv' by blast
+    have \<open>raw_init_clss ([], N, [], None) = raw_init_clss S'\<close>
+      by (simp add: NN' state') 
+    then have \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S')\<close>
+      using solver by auto 
+    then have no: \<open>no_step cdcl_bnb_stgy (toS S')\<close>
+      using do_cdcl\<^sub>\<T>_step_no[OF struct'] fin by auto 
+  have f: \<open>full cdcl_bnb_stgy (toS ([], N, [], None)) (toS S')\<close>
+    using step_star no by (metis (mono_tags, lifting) no_step_full_iff_eq rtranclp_fullI) 
+  have d: \<open>distinct_mset_mset (mset `# mset N)\<close>
+    by (simp add: dist distinct_mset_set_distinct) 
+  show ?thesis using f cdcl\<^sub>\<T>_sound[OF _ d] using init by auto 
+qed
 
 end
 
