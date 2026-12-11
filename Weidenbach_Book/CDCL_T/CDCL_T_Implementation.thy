@@ -35,6 +35,42 @@ definition do_cdcl\<^sub>\<T>_step where
     do_if_not_equal [do_conflict_step, do_propagate_step, do_skip_step, do_resolve_step,
     do_backtrack_step, do_decide_step, do_conflict_opt_step \<T>_solver] S\<close>
 
+lemma snd_do_conflict_step: \<open>raw_init_clss (do_conflict_step S) = (raw_init_clss S)\<close>
+  by (cases S; auto simp: do_conflict_step_def split: prod.splits option.splits)
+
+lemma snd_do_propagate_step: \<open>raw_init_clss (do_propagate_step S) = (raw_init_clss S)\<close>
+  by (cases S; auto simp: do_propagate_step_def split: prod.splits option.splits)
+
+lemma snd_do_skip_step: \<open>raw_init_clss (do_skip_step S) = (raw_init_clss S)\<close>
+  by (cases S rule: do_skip_step.cases) auto
+
+lemma snd_do_resolve_step: \<open>raw_init_clss (do_resolve_step S) = (raw_init_clss S)\<close>
+  by (cases S rule: do_resolve_step.cases) auto
+
+lemma snd_do_backtrack_step: \<open>raw_init_clss (do_backtrack_step S) = (raw_init_clss S)\<close>
+  by (cases S rule: do_backtrack_step.cases) (auto split: prod.splits option.splits list.splits annotated_lit.splits)
+
+lemma snd_do_decide_step: \<open>raw_init_clss (do_decide_step S) = (raw_init_clss S)\<close>
+  by (cases S rule: do_decide_step.cases) (auto split: option.splits)
+
+lemma snd_do_conflict_opt_step: \<open>raw_init_clss (do_conflict_opt_step \<T>_solver S) = (raw_init_clss S)\<close>
+  by (cases S; auto simp: do_conflict_opt_step_def split: prod.splits option.splits)
+
+lemma snd_do_cdcl\<^sub>\<T>_step: \<open>raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss S)\<close>
+proof -
+  have \<open>raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_conflict_step S)) \<or>
+        raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_propagate_step S)) \<or>
+        raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_skip_step S)) \<or>
+        raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_resolve_step S)) \<or>
+        raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_backtrack_step S)) \<or>
+        raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_decide_step S)) \<or>
+        raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_conflict_opt_step \<T>_solver S))\<close>
+    by (auto simp: do_cdcl\<^sub>\<T>_step_def Let_def)
+  then show ?thesis
+    by (elim disjE; auto simp: snd_do_conflict_step snd_do_propagate_step snd_do_skip_step
+          snd_do_resolve_step snd_do_backtrack_step snd_do_decide_step snd_do_conflict_opt_step)
+qed
+
 partial_function (tailrec) cdcl\<^sub>\<T>_partial where
   \<open>cdcl\<^sub>\<T>_partial \<T>_solver S =
   (let S' = do_cdcl\<^sub>\<T>_step \<T>_solver S in if S' = S then S else cdcl\<^sub>\<T>_partial \<T>_solver S')\<close>
@@ -582,7 +618,7 @@ lemma cdcl\<^sub>\<T>_is_wf:
 lemma cdcl\<^sub>\<T>_partial_wf_induct:
   assumes stateS: \<open>S = (M, N, U, E)\<close> and
           stateS': \<open>S'' = (M', N', U', E')\<close> and
-              inv: \<open>inv\<^sub>\<T>  S\<close> and
+              inv: \<open>inv\<^sub>\<T> S\<close> and
            solver: \<open>\<T>_solver_correct \<T>_solver N\<close> and
               run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver S = S''\<close>
             shows \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S'' = S'' \<and> (cdcl_bnb_stgy\<^sup>*\<^sup>* (toS S) (toS S'')) \<and> N = N'\<close>
@@ -596,6 +632,7 @@ theorem cdcl\<^sub>\<T>_partial_correct:
          (conflicting (toS S) = None \<and> trail (toS S) \<Turnstile>asm mset `# mset N \<and>
           lits_of_l (trail (toS S)) \<Turnstile>\<^sub>\<T> P \<and> satisfiable\<^sub>\<T> (set_mset (mset `# mset N)))\<close>
   sorry
+
 end
 
 declare cdcl\<^sub>\<T>_partial.simps[code]
