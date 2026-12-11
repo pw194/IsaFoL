@@ -131,6 +131,27 @@ definition \<T>_solver_correct :: \<open>('v literal list \<Rightarrow> 'v liter
                                \<and> \<not>(set \<eta> \<Turnstile>\<^sub>\<T> P) 
                                \<and> (P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #})))\<close>
 
+lemma \<T>_solver_correctI:
+  assumes none: \<open>\<And>Ms. consistent_interp (set Ms) \<Longrightarrow>
+                      atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N)) \<Longrightarrow>
+                      \<T>_solver Ms = None \<Longrightarrow> set Ms \<Turnstile>\<^sub>\<T> P\<close> and
+          some: \<open>\<And>Ms \<eta>. consistent_interp (set Ms) \<Longrightarrow>
+                      atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N)) \<Longrightarrow>
+                      \<T>_solver Ms = Some \<eta> \<Longrightarrow>
+                      set \<eta> \<subseteq> set Ms \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P) \<and>
+                      P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
+  shows \<open>\<T>_solver_correct \<T>_solver N\<close>
+  unfolding \<T>_solver_correct_def
+proof (intro allI impI)
+  fix Ms
+  assume cons: \<open>consistent_interp (set Ms)\<close> and
+         atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N))\<close>
+  show \<open>case \<T>_solver Ms of None \<Rightarrow> set Ms \<Turnstile>\<^sub>\<T> P
+          | Some \<eta> \<Rightarrow> set \<eta> \<subseteq> set Ms \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P) \<and>
+                     P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
+    using none[OF cons atms] some[OF cons atms] by (cases \<open>\<T>_solver Ms\<close>) auto
+qed
+
 lemma \<T>_solver_correctD1: 
   assumes \<open>\<T>_solver_correct \<T>_solver N\<close> and
           \<open>consistent_interp (set Ms)\<close> and

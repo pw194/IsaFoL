@@ -147,11 +147,11 @@ sublocale conflict_driven_clause_learning_with_adding_init_clause_bound\<^sub>W_
   weight = weight\<^sub>\<T>
   by unfold_locales
 
-lemma atms_of_conflicting_clss: \<open>atms_of_mm (conflicting_clss S) \<subseteq> atms_of_mm (init_clss S)\<close> 
+lemma atms_of_conflicting_clss\<^sub>\<T>: \<open>atms_of_mm (conflicting_clss S) \<subseteq> atms_of_mm (init_clss S)\<close> 
   unfolding conflicting_clss_def theory_entailed_clauses_def
   by (simp add: atms_of_mm_simple_clss_theory_subset)
 
-lemma distinct_mset_mset_conflicting_clss: \<open>distinct_mset_mset (conflicting_clss S)\<close>
+lemma distinct_mset_mset_conflicting_clss\<^sub>\<T>: \<open>distinct_mset_mset (conflicting_clss S)\<close>
   unfolding conflicting_clss_def theory_entailed_clauses_def
   by (simp add: simple_clss_theory_distinct_mset_mset)
 
@@ -171,7 +171,7 @@ sublocale conflict_driven_clause_learning_with_adding_init_clause_bound\<^sub>W_
   conflicting_clauses = theory_entailed_clauses and
   weight = weight\<^sub>\<T>
   apply unfold_locales
-  apply (auto simp: atms_of_conflicting_clss distinct_mset_mset_conflicting_clss)
+  apply (auto simp: atms_of_conflicting_clss\<^sub>\<T> distinct_mset_mset_conflicting_clss\<^sub>\<T>)
   unfolding additional_info_def additional_info'_def
   by (auto split: prod.splits)
 

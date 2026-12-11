@@ -28,6 +28,23 @@ text \<open>This is our \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s N\<close>. A cl
 definition theory_entails_clauses_mia :: \<open>mia_problem \<Rightarrow> 'b mia_atom clauses \<Rightarrow> bool\<close> where
   \<open>theory_entails_clauses_mia P N = (\<forall>v \<beta>. (wf_integral v P) \<longrightarrow> (\<forall>C \<in># N. \<exists>L \<in># C. holds_lit v \<beta> L))\<close>
 
+text \<open>A useful lemma that I noticed during the \<open>cdcl\<^sub>\<T>\<close> implementation\<close>
+lemma theory_inconsistent_negation_valid:
+  assumes \<open>\<not> theory_check_mia Ms P\<close> and 
+          \<open>set_mset C = uminus ` Ms\<close>
+  shows \<open>theory_entails_clauses_mia P {#C#}\<close>
+proof(rule ccontr)
+  assume \<open>\<not> theory_entails_clauses_mia P {#C#}\<close>
+  then obtain v \<beta> where integral: \<open>(wf_integral v P)\<close> and 
+                             all: \<open>(\<forall>L \<in># C. \<not> (holds_lit v \<beta> L))\<close>
+    by (metis (mono_tags, lifting) in_multiset_nempty member_add_mset theory_entails_clauses_mia_def)
+  then have \<open>(\<forall>L \<in># C. (holds_lit v \<beta> (uminus L)))\<close>
+    using holds_lit_valid by blast
+  then have \<open>theory_check_mia Ms P\<close> using assms(2) integral
+    by (metis Partial_Herbrand_Interpretation.uminus_lit_swap in_image_uminus_uminus theory_check_mia_def)
+  then show \<open>False\<close> using assms(1) by auto
+qed 
+
 subsection \<open>The interpretation\<close>
 text \<open>The locale axioms are shown in order of appearance in \<^file>\<open>../DPLL_T.thy\<close>\<close>
 lemma ax1:
