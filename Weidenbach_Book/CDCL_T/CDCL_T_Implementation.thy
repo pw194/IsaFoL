@@ -113,7 +113,7 @@ abbreviation all_struct_inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_i
   \<open>all_struct_inv\<^sub>\<T> S \<equiv> cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S))\<close>
 
 abbreviation inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
-  \<open>inv\<^sub>\<T> S \<equiv> cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S)) \<and> no_smaller_propa (toS S)\<close>
+  \<open>inv\<^sub>\<T> S \<equiv> all_struct_inv\<^sub>\<T> S \<and> no_smaller_propa (toS S)\<close>
 
 abbreviation stgy_step\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
   \<open>stgy_step\<^sub>\<T> S T \<equiv> cdcl_bnb_stgy (toS S) (toS T)\<close>
@@ -594,13 +594,16 @@ qed
 
 lemma do_cdcl\<^sub>\<T>_step_inv:
   assumes step: \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = S'\<close> and 
-           neq: \<open>S \<noteq> S'\<close> and
            inv: \<open>inv\<^sub>\<T> S\<close> and 
         solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
       shows \<open>inv\<^sub>\<T> S'\<close>
-proof -
+proof (cases \<open>S = S'\<close>)
+  case True
+  then show ?thesis using assms by auto
+next
+  case False
   have stgy: \<open>stgy_step\<^sub>\<T> S S'\<close>
-    using do_cdcl\<^sub>\<T>_step_stgy assms by fastforce 
+    using do_cdcl\<^sub>\<T>_step_stgy assms False by fastforce 
   have smaller: \<open>no_smaller_propa (toS S')\<close>
     using stgy cdcl_bnb_stgy_no_smaller_propa assms by auto
   have \<open>cdcl_bnb (toS S) (toS S')\<close>
@@ -621,8 +624,47 @@ lemma cdcl\<^sub>\<T>_partial_wf_induct:
               inv: \<open>inv\<^sub>\<T> S\<close> and
            solver: \<open>\<T>_solver_correct \<T>_solver N\<close> and
               run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver S = S''\<close>
-            shows \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S'' = S'' \<and> (cdcl_bnb_stgy\<^sup>*\<^sup>* (toS S) (toS S'')) \<and> N = N'\<close>
-  sorry
+            shows \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S'' = S'' \<and> (cdcl_bnb_stgy\<^sup>*\<^sup>* (toS S) (toS S'')) \<and> N = N' \<and> inv\<^sub>\<T> S''\<close>
+  using cdcl\<^sub>\<T>_is_wf stateS inv run
+proof (induction S arbitrary: M U E rule: wf_induct_rule)
+  case (less S)
+  then show ?case proof (cases \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = S\<close>)
+    case True
+    then have \<open>cdcl\<^sub>\<T>_partial \<T>_solver S = S\<close>
+      by (simp add: cdcl\<^sub>\<T>_partial.simps)
+    then show ?thesis using less True stateS' by auto
+  next
+    case False
+    then obtain S' where T_step: \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = S'\<close> by auto
+    then have inv_S': \<open>inv\<^sub>\<T> S'\<close> and
+                step: \<open>stgy_step\<^sub>\<T> S S'\<close> and
+                sndN: \<open>raw_init_clss S = raw_init_clss S'\<close>
+    proof -
+      show \<open>inv\<^sub>\<T> S'\<close> using do_cdcl\<^sub>\<T>_step_inv[OF T_step less(3)]
+        by (simp add: less.prems(1) solver) 
+      show \<open>stgy_step\<^sub>\<T> S S'\<close>
+      proof -
+        have h1: \<open>all_struct_inv\<^sub>\<T> S\<close> using less(3) by blast
+        have h2: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
+          by (simp add: less.prems(1) solver) 
+        show ?thesis using do_cdcl\<^sub>\<T>_step_stgy[OF h1 h2]
+          using False T_step by auto 
+      qed
+      show \<open>raw_init_clss S = raw_init_clss S'\<close> using snd_do_cdcl\<^sub>\<T>_step[of \<T>_solver S, symmetric]
+        by (simp add: T_step) 
+    qed
+    then have wf_step: \<open>(S', S) \<in> {(S', S). (toS S', toS S) \<in> {(T, S). cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}}\<close>
+      by (simp add: less.prems(2))
+    have H: \<open>cdcl\<^sub>\<T>_partial \<T>_solver S' = S''\<close>
+          using cdcl\<^sub>\<T>_partial.simps[of \<T>_solver S] False T_step less.prems(3)
+          by auto      
+    have \<open>raw_init_clss S' = N\<close> sorry
+    then obtain M'' U'' E'' where pair: \<open>S' = (M'', N, U'', E'')\<close> 
+    show ?thesis using  less(1)[OF wf_step pair inv_S' H]
+      using T_step less.prems(3) step
+      by (meson converse_rtranclp_into_rtranclp) 
+  qed
+qed
 
 theorem cdcl\<^sub>\<T>_partial_correct:
   assumes run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver ([], N, [], None) = S\<close> and
