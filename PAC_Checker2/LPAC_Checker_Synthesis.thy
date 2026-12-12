@@ -347,10 +347,6 @@ code_printing
   constant raw_explode \<rightharpoonup>
     (SML) "String.explode"
 
-lemmas [code] =
-  hashcode_literal_def[unfolded String.explode_code
-    unsafe_asciis_of_literal_def[symmetric]]
-
 definition uint32_of_char where
   [symmetric, code_unfold]: \<open>uint32_of_char x = uint32_of_int (int_of_char x)\<close>
 

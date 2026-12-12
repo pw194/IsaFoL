@@ -179,7 +179,7 @@ lemma Set_insert_diff_remove: \<open>B - insert a A = Set.remove a (B - A)\<clos
   by auto
 
 lemma Set_remove_insert: \<open>a \<notin> A' \<Longrightarrow> Set.remove a (insert a A') = A'\<close>
-  by (auto simp:)
+  by (auto simp: Set.remove_eq)
 
 lemma diff_eq_insertD:
   \<open>B - A = insert a A' \<Longrightarrow> a \<in> B\<close>

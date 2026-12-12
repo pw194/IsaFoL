@@ -1,5 +1,6 @@
 theory LPAC_Efficient_Checker_MLton
   imports LPAC_Efficient_Checker_Synthesis
+  options [condition = "$ISABELLE_MLTON"]
 begin
 
 export_code
