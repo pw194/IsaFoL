@@ -50,6 +50,21 @@ next
   then show ?case unfolding holds_cnf_def using literal.inject(2) by fastforce
 qed
 
+lemma to_cnf_remdups_correct: \<open>holds_cnf v \<beta> (map remdups (to_cnf F)) \<longleftrightarrow> holds_cnf v \<beta> (to_cnf F)\<close>
+proof (induction F)
+  case (Conj x)
+  then show ?case by (simp add: holds_cnf_def)
+next
+  case (Disj x)
+  then show ?case by (simp add: holds_cnf_def)
+next
+  case (Lit x1a x2a)
+  then show ?case by auto
+next
+  case (BVar x1a x2a)
+  then show ?case by auto
+qed
+
 definition cnf :: \<open>'b mia_formula \<Rightarrow> 'b mia_atom clauses\<close> where
   \<open>cnf F = mset (map mset (to_cnf F))\<close>
 
@@ -129,6 +144,12 @@ next
     by auto
 qed
 
+(*Compared to dpll we can use the conflict component to do the SAT / UNSAT check!*)
+definition cdcl_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
+  \<open>cdcl_mia c Is F = (let N = map remdups (to_cnf F);
+                          (M, _, _, E) = cdcl\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c Is) ([], N, [], None);
+                          Ms = map lit_of M
+                       in case E of None \<Rightarrow> mia_\<T>_solver c Is Ms | Some _ \<Rightarrow> None)\<close>
 (*
 definition dpll_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
   \<open>dpll_mia c Is F = (let N = to_cnf F;
@@ -137,44 +158,19 @@ definition dpll_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<
     in if \<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms then mia_\<T>_solver c Is Ms else None)\<close>
 *)
 
-(*
-text \<open>For the full procedure we have a direct equivalence between abstract and concrete\<close>
-
-
-corollary mia_solver_correct:
-  \<open>theory_problem.\<T>_solver_correct theory_check_mia
-     (\<lambda>Ms. \<not> Option.is_none (mia_\<T>_solver c Is Ms)) (set Is) N\<close>
-proof (intro theory_problem.\<T>_solver_correctI[OF theory_mia.theory_problem_axioms])
-  fix Ms
-  show \<open>(\<not> Option.is_none (mia_\<T>_solver c Is Ms)) = theory_check_mia (set Ms) (set Is)\<close>
-    using mia_solver_iff by auto
-qed
-
-subsection \<open>The main procedure\<close>
-text 
-\<open>
-  Below is a simple function that compute the models and the respective mirrored
-  correctness theorems of the full MIA decision procedure.
-\<close>
-definition dpll_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
-  \<open>dpll_mia c Is F = (let N = to_cnf F;
-      (M, _) = DPLL_T_partial (\<lambda>Ms. \<not> Option.is_none (mia_\<T>_solver c Is Ms)) ([], N);
-      Ms = map lit_of M
-    in if \<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms then mia_\<T>_solver c Is Ms else None)\<close>
-
 theorem dpll_mia_formula_sat: 
-  assumes "dpll_mia c Is F = Some (v, \<beta>)"
+  assumes "cdcl_mia c Is F = Some (v, \<beta>)"
   shows "sat_mf (of_rat_val v) Is \<beta> F"
 proof -
-  define N where \<open>N = to_cnf F\<close>
-  obtain M N' where run: \<open>DPLL_T_partial (\<lambda>Ms. \<not> Option.is_none (mia_\<T>_solver c Is Ms)) ([], N) = (M, N')\<close>
-    using assms N_def unfolding dpll_mia_def by (metis (lifting) prod.exhaust)
+  define N where \<open>N = map remdups (to_cnf F)\<close>
+  obtain M N' U E where run: \<open>cdcl\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c Is) ([], N, [], None) = (M, N', U, E)\<close>
+    using assms N_def unfolding cdcl_mia_def by (metis (lifting) prod.exhaust)
   define Ms where \<open>Ms = map lit_of M\<close>
-  have sat: \<open>\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms\<close> 
+  have no_conf: \<open>E = None\<close> 
   and vals: \<open>mia_\<T>_solver c Is Ms = Some (v, \<beta>)\<close>
     using assms run
-    unfolding dpll_mia_def N_def Ms_def
-    by (auto simp: Let_def split: if_splits prod.splits)
+    unfolding cdcl_mia_def N_def Ms_def
+    by (auto simp: Let_def split: if_splits option.splits)
   then have some_vals: \<open>decide_mia_formula c Is (Conj (map lit_to_mf Ms)) = Some (v, \<beta>)\<close>
     by (simp add: mia_\<T>_solver_def) \<comment> \<open>Our \<T>_solver gave the valuations\<close>
   then have satconjmf: \<open>sat_mf (of_rat_val v) Is \<beta> (Conj (map lit_to_mf Ms))\<close>
@@ -183,57 +179,72 @@ proof -
     by (auto simp: sat_mf_def) \<comment> \<open>By definition\<close>
   then have all: \<open>(\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L)\<close>
     using sat_conj by blast
+  have dis: \<open>\<forall>C\<in>set N. distinct C\<close>
+    using N_def by auto
+  have solver: \<open>cdcl_mia.\<T>_solver_correct Is (mia_\<T>_solver\<^sub>C c Is) N\<close>
+    using mia_solver_correct by auto
+  have \<open>conflicting (toS (M, N', U, E)) = None\<close>
+    using raw_conflicting_conv raw_conflicting_noTrue_iff_toS no_conf by blast 
+  then have asm: \<open>trail (toS (M, N', U, E)) \<Turnstile>asm mset `# mset N\<close>
+       \<open>theory_check_mia (lits_of_l (trail (toS (M, N', U, E)))) (set Is)\<close>
+       \<open>cdcl_mia.satisfiable\<^sub>\<T> Is (set_mset (mset `# mset N))\<close>
+    using cdcl_mia.cdcl\<^sub>\<T>_partial_correct[OF run dis solver] by auto
+  have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
+    by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)
+  then have sat: \<open>\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms\<close>
+    using asm by (auto simp: true_annots_true_cls true_clss_def true_cls_def)
   show \<open>sat_mf (of_rat_val v) Is \<beta> F\<close>
     unfolding sat_mf_def
-    using N_def all sat satconjmf by (metis holds_cnf_def sat_mf_def to_cnf_correct) 
+    using N_def all sat satconjmf to_cnf_remdups_correct[of \<open>of_rat_val v\<close> \<beta> F]
+    by (meson holds_cnf_def sat_mf_def to_cnf_correct) 
 qed
 
+lemma todo: \<open>cdcl_mia.satisfiable\<^sub>\<T> Is N \<longleftrightarrow> theory_mia.satisfiable\<^sub>\<T> (set Is) N\<close>
+  by (simp add: cdcl_mia.satisfiable\<^sub>\<T>_def theory_mia.satisfiable\<^sub>\<T>_def)
+
 theorem decide_mia_formula_unsat: 
-  assumes "dpll_mia c Is F = None"
+  assumes "cdcl_mia c Is F = None"
   shows "\<nexists> v \<beta>. sat_mf v Is \<beta> F"
 proof 
-  define N where \<open>N = to_cnf F\<close>
-  obtain M N' where run: \<open>DPLL_T_partial (\<lambda>Ms. \<not> Option.is_none (mia_\<T>_solver c Is Ms)) ([], N) = (M, N')\<close>
-    using assms N_def[symmetric] unfolding dpll_mia_def by (metis (lifting) prod.exhaust)
+  define N where \<open>N = map remdups (to_cnf F)\<close>
+  obtain M N' U E where run: \<open>cdcl\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c Is) ([], N, [], None) = (M, N', U, E)\<close>
+    using assms N_def[symmetric] unfolding cdcl_mia_def by (metis (lifting) prod.exhaust)
   define Ms where \<open>Ms = map lit_of M\<close>
-  have dis: \<open>\<not>(\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms) \<or> (mia_\<T>_solver c Is Ms = None)\<close> \<comment> \<open>Either we have a propositional conflict or the theory rejects, used to split on later\<close>
-    using run assms N_def Ms_def unfolding dpll_mia_def 
-    by (auto simp: Let_def split: if_splits prod.splits)
   assume \<open>\<exists>v \<beta>. sat_mf v Is \<beta> F\<close>
   then obtain v \<beta> where sat: \<open>sat_mf v Is \<beta> F\<close> by auto
   then have clauses: \<open>holds_cnf v \<beta> N\<close>
-    unfolding sat_mf_def N_def using to_cnf_correct by auto
+    unfolding sat_mf_def N_def to_cnf_remdups_correct[of v \<beta> F] using to_cnf_correct by auto
   have integral: \<open>wf_integral v (set Is)\<close>
     using sat by (auto simp: sat_mf_def)
-  have sat_t: \<open>theory_mia.satisfiable\<^sub>\<T> (set Is) (set_mset (mset (map mset N)))\<close>
-    using satisfiable\<^sub>\<T>_iff_model integral clauses using N_def by (metis cnf_correct cnf_def to_cnf_correct)
-  have init: \<open>dpll\<^sub>W_all_inv (theory_mia.state\<^sub>\<T> (set Is) (toS [] N))\<close>
-    by (rule theory_mia.dpll\<^sub>W_all_inv_state\<^sub>\<T>_init)
-  have solver: \<open>theory_problem.\<T>_solver_correct theory_check_mia
-                  (\<lambda>Ms. \<not> Option.is_none (mia_\<T>_solver c Is Ms)) (set Is) N\<close>
-    by (rule theory_problem.\<T>_solver_correctI[OF theory_mia.theory_problem_axioms]; simp add: mia_solver_iff)
-  have NN: \<open>N = N'\<close>
-    using theory_problem.DPLL_T_partial_inv_fix(3)[OF theory_mia.theory_problem_axioms init run]
-      solver by blast
-  then have model: \<open>(M \<Turnstile>asm mset (map mset N) \<and> theory_check_mia (lits_of_l M) (set Is))\<close> \<comment> \<open>Goal for the contradictions\<close>
-    using theory_problem.DPLL_T_partial_correct[OF theory_mia.theory_problem_axioms run, of M \<open>((mset (map mset N)))\<close> \<open>(set Is)\<close>]
-    using sat_t solver by blast 
-  from dis show \<open>False\<close>
-  proof (elim disjE)
-    assume \<open>\<not> (\<forall>C\<in>set N. \<exists>L\<in>set C. L \<in> set Ms)\<close>
-    then show \<open>False\<close>
-      using model Ms_def 
-      by (simp add: true_annots_true_cls true_clss_def true_cls_def lits_of_def; blast)
+  have dist: \<open>\<forall>C \<in> set N. distinct C\<close> by (simp add: N_def)
+  have solver: \<open>cdcl_mia.\<T>_solver_correct Is (mia_\<T>_solver\<^sub>C c Is) N\<close>
+    using mia_solver_correct by auto
+  have models: \<open>\<forall>C \<in># mset `# mset N. \<exists>L \<in># C. holds_lit v \<beta> L\<close>
+    using clauses by (auto simp: holds_cnf_def)
+  then have \<open>theory_mia.satisfiable\<^sub>\<T> (set Is) (set_mset (mset `# mset N))\<close>
+    using satisfiable\<^sub>\<T>_iff_model integral by blast 
+  then have sat_t: \<open>cdcl_mia.satisfiable\<^sub>\<T> Is (set_mset (mset `# mset N))\<close>
+    by (simp add: todo)
+  show \<open>False\<close> proof(cases \<open>E \<noteq> None\<close>)
+    case True
+    then have \<open>conflicting (toS (M, N', U, E)) \<noteq> None\<close>
+      using raw_conflicting_conv raw_conflicting_noTrue_iff_toS by blast 
+    then show ?thesis 
+      using sat_t cdcl_mia.cdcl\<^sub>\<T>_partial_correct[OF run dist solver] by auto
   next
-    have \<open>(set Ms) = lits_of_l M\<close>
-      using Ms_def by (simp add: lits_of_def) 
-    then have \<open>(\<not> Option.is_none (mia_\<T>_solver c Is Ms))\<close>
-      using model mia_solver_iff[of c Is Ms] Ms_def by auto 
-    then have con: \<open>mia_\<T>_solver c Is Ms \<noteq> None\<close>
-      by (metis is_none_simps(1)) 
-    assume \<open>mia_\<T>_solver c Is Ms = None\<close>
-    then show \<open>False\<close>
-      using con by auto 
+    case False
+    then have none: \<open>mia_\<T>_solver c Is Ms = None\<close>
+      using run assms N_def Ms_def unfolding cdcl_mia_def 
+      by (auto simp: Let_def split: if_splits option.splits)
+    have \<open>E = None\<close> using False by auto 
+    then have \<open>conflicting (toS (M, N', U, E)) = None\<close> 
+      using raw_conflicting_conv raw_conflicting_noTrue_iff_toS by blast
+    then have H: \<open>theory_check_mia (lits_of_l (trail (toS (M, N', U, E)))) (set Is)\<close>
+      using cdcl_mia.cdcl\<^sub>\<T>_partial_correct[OF run dist solver] by auto
+    have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
+      by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)
+    then show ?thesis using none H mia_solver_iff[of c Is Ms] Ms_def sat_t
+      by (metis Option.is_none_def) 
   qed
 qed
 
@@ -251,8 +262,8 @@ derive (eq) ceq annotated_lit
 derive (no) ccompare annotated_lit
 derive (dlist) set_impl annotated_lit
 
-definition dpll_mia_export :: \<open>eq_preprocess \<Rightarrow> nat list \<Rightarrow> nat mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
-  \<open>dpll_mia_export = dpll_mia\<close>
+definition cdcl_mia_export :: \<open>eq_preprocess \<Rightarrow> nat list \<Rightarrow> nat mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
+  \<open>cdcl_mia_export = cdcl_mia\<close>
 
 definition rat_of_integers :: \<open>integer \<Rightarrow> integer \<Rightarrow> rat\<close> where
   \<open>rat_of_integers a b = of_int (int_of_integer a) / of_int (int_of_integer b)\<close>
@@ -261,15 +272,20 @@ definition integers_of_rat :: \<open>rat \<Rightarrow> integer \<times> integer\
   \<open>integers_of_rat r = (case quotient_of r of (a, b) \<Rightarrow> (integer_of_int a, integer_of_int b))\<close>
 
 export_code
-  dpll_mia_export Preprocess_Eqs No_Preprocess
+  cdcl_mia_export Preprocess_Eqs No_Preprocess
   Conj Disj Lit BVar
   LT GT LEQ GEQ EQ
   lp_of_list nat_of_integer rat_of_integers integers_of_rat
   in Haskell module_name MIA_Solver
 
-definition F1 :: \<open>var mia_formula\<close> where
-  \<open>F1 = Conj [(BVar True 0), Disj [(BVar False 0), (Lit True (GT (lp_monom 1 0) 5))]]\<close>
+(* (x\<^sub>0 > 5 \<or> A) \<and> (x\<^sub>0 < 3 \<or> B) *)
+definition F :: \<open>var mia_formula\<close> where
+  \<open>F = Conj [Disj [Lit True (GT (lp_monom 1 0) 5), BVar True 1],    
+              Disj [Lit True (LT (lp_monom 1 0) 3), BVar True 2]]\<close>
 
-value \<open>map_option (\<lambda>(v, \<beta>). (v 0, \<beta> 0)) (dpll_mia Preprocess_Eqs [0] F1)\<close>
-*)
+(*Shows the clauses we learnt while solving the formula, e.g. *)
+(*Here booleans still appear because we are returning the entire trail as explanation*)
+(*This is bad, hence the mixed_cs_solver is a better fit for it (still WIP) *)
+value \<open>fst (snd (snd (cdcl\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C Preprocess_Eqs []) ([], map remdups (to_cnf F), [], None))))\<close>
+
 end
