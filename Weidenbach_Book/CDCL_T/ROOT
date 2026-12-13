@@ -1,5 +1,6 @@
 session CDCL_T = CDCL +
   theories
+    Theory_Intf
     DPLL_T
     DPLL_T_Implementation
     CDCL_T
@@ -14,6 +15,7 @@ session CDCL_MIA in "CDCL_MIA" = MIA_Tactic +
     CDCL_MIA_Interp  
     CDCL_MIA_Implementation
     CDCL_MIA_Implementation_Alt
+    CDCL_MIA_Implementation_New
     LocaleVersions
   export_files (in "code/full_procedure") [3] "CDCL_MIA.CDCL_MIA_Implementation:code/**"
   export_files (in "code/constraint_only") [3] "CDCL_MIA.CDCL_MIA_Implementation_Alt:code/**"

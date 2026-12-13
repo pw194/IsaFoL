@@ -1,94 +1,6 @@
 theory CDCL_T
-  imports CDCL_W_Bound
+  imports Theory_Intf CDCL_W_Bound
 begin
-
-locale theory_context =
-  fixes
-    theory_entails_clauses :: \<open>'p \<Rightarrow> 'v clauses \<Rightarrow> bool\<close> (infix \<open>\<Turnstile>\<^sub>\<T>\<^sub>s\<close> 50) and
-    theory_check           :: \<open>'v literal set \<Rightarrow> 'p \<Rightarrow> bool\<close> (infix \<open>\<Turnstile>\<^sub>\<T>\<close> 50) and
-    P :: \<open>'p\<close>
-
-assumes
-    theory_model_sound: \<open>I \<Turnstile>\<^sub>\<T> P \<Longrightarrow> P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#} \<Longrightarrow> atms_of C \<subseteq> atm_of ` I \<Longrightarrow> I \<Turnstile> C\<close> and
-    theory_model_found_or_conflict: \<open>consistent_interp I \<Longrightarrow> atm_of ` I = atms_of_mm N \<Longrightarrow> I \<Turnstile>sm N 
-      \<Longrightarrow> I \<Turnstile>\<^sub>\<T> P \<or> (\<exists>C. I \<Turnstile>s CNot C \<and> P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#} \<and> C \<in> simple_clss (atm_of ` I))\<close> and
-    theory_extendable: \<open>consistent_interp I \<Longrightarrow> atm_of ` I \<subseteq> atms_of_mm N \<Longrightarrow>
-      I \<Turnstile>\<^sub>\<T> P \<Longrightarrow> \<exists>J. J  \<Turnstile>\<^sub>\<T> P \<and>  I \<subseteq> J \<and> atm_of ` J = atms_of_mm N \<and> consistent_interp J\<close>
-begin
-
-definition simple_clss_theory :: \<open>'v clauses \<Rightarrow> 'v clauses\<close> where
-  \<open>simple_clss_theory N = mset_set {C \<in> simple_clss (atms_of_mm N). P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}}\<close>
-
-lemma simple_clss_theory_finite: \<open>finite ({C \<in> simple_clss (atms_of_mm N). P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}})\<close>
-  by (simp add: simple_clss_finite)
-  
-lemma simple_clss_theory_distinct_mset: \<open>distinct_mset (simple_clss_theory N)\<close>
-  by (simp add: simple_clss_theory_def)
-
-lemma simple_clss_theory_distinct_mset_mset: \<open>distinct_mset_mset (simple_clss_theory N)\<close>
-  apply (simp add: simple_clss_theory_def simple_clss_def)
-  by (metis (no_types, lifting) distinct_mset_set_def finite_set_mset_mset_set in_multiset_nempty mem_Collect_eq mset_set.infinite) 
-  
-lemma set_mset_simple_clss_theory:
-  \<open>set_mset (simple_clss_theory N) = {C \<in> simple_clss (atms_of_mm N). P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}}\<close>
-  by (auto simp: simple_clss_finite simple_clss_theory_def simple_clss_theory_distinct_mset)
-
-lemma atms_of_mm_simple_clss_theory_subset:
-  \<open>atms_of_mm (simple_clss_theory N) \<subseteq> atms_of_mm N\<close>
-  by (auto simp: set_mset_simple_clss_theory simple_clss_def atms_of_ms_def)
-
-definition satisfiable\<^sub>\<T> :: \<open>'v clause set \<Rightarrow> bool\<close> where
-  \<open>satisfiable\<^sub>\<T> N \<longleftrightarrow>
-     (\<exists>I. I \<Turnstile>s N \<and> I \<Turnstile>\<^sub>\<T> P \<and> consistent_interp I \<and> (atm_of ` I) = (atms_of_ms N))\<close>
-
-abbreviation unsatisfiable\<^sub>\<T> :: "'v clause set \<Rightarrow> bool" where
-  "unsatisfiable\<^sub>\<T> CC \<equiv> \<not> satisfiable\<^sub>\<T> CC"
-
-lemma unsat_with_lemmas_not_satisfiable\<^sub>\<T>:
-  assumes
-    A1: \<open>unsatisfiable (set_mset (N + simple_clss_theory N))\<close>
-  shows \<open>\<not> satisfiable\<^sub>\<T> (set_mset N)\<close>
-proof
-  let ?N' = \<open>set_mset N\<close>
-  assume sat: \<open>satisfiable\<^sub>\<T> (set_mset N)\<close>
-  then obtain I where sat: \<open>I \<Turnstile>s ?N'\<close> 
-                and check: \<open>I \<Turnstile>\<^sub>\<T> P\<close> 
-                 and cons: \<open>consistent_interp I\<close> 
-                 and atms: \<open>(atm_of ` I) = (atms_of_ms ?N')\<close>
-    by (auto simp: satisfiable\<^sub>\<T>_def)
-  then obtain C where C: \<open>C \<in> (set_mset (N + simple_clss_theory N))\<close> 
-                  and conf: \<open>\<not> (I \<Turnstile> C)\<close>
-                  and mutual: \<open>C \<in># N \<or> C \<in># simple_clss_theory N\<close>
-    using assms by (meson satisfiable_carac true_clss_def union_iff) 
-  then show \<open>False\<close>
-  proof (elim disjE) \<comment> \<open>Our conflict is either in N or a theory lemma\<close>
-    assume \<open>\<not> I \<Turnstile> C\<close> and \<open>C \<in># N\<close>
-    then show \<open>False\<close> \<comment> \<open>A propositional conflict in N closes immediately\<close>
-      using sat true_clss_def by blast 
-  next
-    assume cnot: \<open>\<not> I \<Turnstile> C\<close> and simple: \<open>C \<in># simple_clss_theory N\<close>
-    then have tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {# C #}\<close>
-      using set_mset_simple_clss_theory by auto
-    then show \<open>False\<close> \<comment> \<open>A theory lemma conflict closes by new locale assumption\<close>
-      using cnot theory_model_sound[OF check tent] atms
-          set_mset_simple_clss_theory simple simple_clssE by fastforce 
-  qed
-qed
-
-lemma theory_conflict_trail:
-  assumes cons: \<open>consistent_interp (lits_of_l M)\<close> and conf: \<open>\<not> lits_of_l M \<Turnstile>\<^sub>\<T> P\<close>
-  obtains C where \<open>(M \<Turnstile>as CNot C)\<close> \<open>(P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#})\<close> \<open>(C \<in> simple_clss (atm_of ` lits_of_l M))\<close>
-  using assms proof - \<comment> \<open>We can use the locale assumption to obtain the conflict for a suitable N\<close>
-  let ?N = \<open>mset (map (\<lambda>L. {#lit_of L#}) M)\<close> \<comment> \<open>Our N are the units on the trail\<close>
-  have atms: \<open>(atm_of ` (lits_of_l M)) = (atms_of_mm ?N)\<close> by auto
-  have ent: \<open>lits_of_l M \<Turnstile>sm ?N\<close> by (auto simp: true_clss_def lits_of_def)
-  obtain D where \<open>(lits_of_l M) \<Turnstile>s CNot D\<close> \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#D#}\<close> \<open>D \<in> simple_clss (atm_of ` (lits_of_l M))\<close>
-    using theory_model_found_or_conflict[OF cons atms ent] conf by blast
-  then show ?thesis
-    using that unfolding true_annots_true_cls by blast
-qed
-
-end
 
 locale conflict_driven_clause_learning\<^sub>\<T> =
   state\<^sub>W
@@ -102,7 +14,7 @@ locale conflict_driven_clause_learning\<^sub>\<T> =
 
       \<comment> \<open>get state:\<close>
     init_state +
-  theory_context theory_entails_set theory_entails P
+  theory_context theory_entails_clauses theory_consistency P
   for
     state_eq :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> (infix \<open>\<sim>\<close> 50) and
     state :: \<open>'st \<Rightarrow> ('v, 'v clause) ann_lits \<times> 'v clauses \<times> 'v clauses \<times> 'v clause option \<times>
@@ -119,8 +31,8 @@ locale conflict_driven_clause_learning\<^sub>\<T> =
     update_conflicting :: \<open>'v clause option \<Rightarrow> 'st \<Rightarrow> 'st\<close> and
 
     init_state :: \<open>'v clauses \<Rightarrow> 'st\<close> and
-    theory_entails_set :: \<open>'p \<Rightarrow> 'v clauses \<Rightarrow> bool\<close> (infix \<open>\<Turnstile>\<^sub>\<T>\<^sub>s\<close> 50) and
-    theory_entails :: \<open>'v literal set \<Rightarrow> 'p \<Rightarrow> bool\<close> (infix \<open>\<Turnstile>\<^sub>\<T>\<close> 50) and 
+    theory_entails_clauses :: \<open>'p \<Rightarrow> 'v clauses \<Rightarrow> bool\<close> (infix \<open>\<Turnstile>\<^sub>\<T>\<^sub>s\<close> 50) and
+    theory_consistency :: \<open>'v literal set \<Rightarrow> 'p \<Rightarrow> bool\<close> (infix \<open>\<Turnstile>\<^sub>\<T>\<close> 50) and 
     P :: \<open>'p\<close>
 begin
 
@@ -287,7 +199,7 @@ proof -
   then have atms: \<open>atm_of ` lits_of_l (trail T) \<subseteq> atms_of_mm N\<close>
      using full_bnb_stgy_atms_subset[OF full distinct] by auto
   have \<open>?A\<close> if I1: \<open>?C\<close>
-    using unsat_with_lemmas_not_satisfiable\<^sub>\<T>[of N] I1 by auto
+    using unsatisfiable_with_lemmas_unsatisfiable\<^sub>\<T>[of N] I1 by auto
   moreover have \<open>?B\<close> if I2: \<open>?D\<close>
   proof -
     have asm: \<open>(trail T) \<Turnstile>asm N\<close>

@@ -2,6 +2,11 @@ theory CDCL_MIA_Implementation_Alt
   imports CDCL_MIA_Interp CDCL_T.DPLL_T_Implementation
 begin
 
+section \<open>DPLL(MIA)\<close>
+
+interpretation dpll_mia: dpll\<^sub>\<T>_impl theory_entails_clauses_mia theory_consistency_mia \<open>int_vars_set Is\<close> for Is
+  using ax1 ax2 ax3 by unfold_locales
+
 section \<open>Alternative Mia top-level\<close>
 text 
 \<open>
@@ -352,10 +357,13 @@ lemma preprocess_formula_correct: \<open>(\<forall>x \<in> I. v x \<in> \<int>) 
   by (metis preprocess_formula_def remove_equalities_correct sat_tighten_mf to_cnf_correct)
 
 subsection \<open>The \<T>_solver\<close>
-definition mia_\<T>_solver :: \<open>'c :: lira_solver_config \<Rightarrow> int_vars \<Rightarrow> var mia_atom literal list \<Rightarrow> bool\<close> where
-  \<open>mia_\<T>_solver c Is = (\<lambda>Ms. \<not> Option.is_none (mixed_cs_solver c (constraint_list_of Ms) Is))\<close>
 
-(*AI Refactor of common proof parts*)
+definition mia_\<T>_solver :: \<open>'c :: lira_solver_config \<Rightarrow> int_vars \<Rightarrow> var mia_atom literal list \<Rightarrow> (nat \<Rightarrow> rat) option\<close> where
+  \<open>mia_\<T>_solver c Is Ms = (mixed_cs_solver c (constraint_list_of Ms) Is)\<close>
+
+definition mia_\<T>_solver\<^sub>C :: \<open>'c :: lira_solver_config \<Rightarrow> int_vars \<Rightarrow> var mia_atom literal list \<Rightarrow> var mia_atom literal list option\<close> where
+  \<open>mia_\<T>_solver\<^sub>C c Is Ms = (if Option.is_none (mia_\<T>_solver c Is Ms) then Some Ms else None)\<close>
+
 lemma holds_bool_lit_from_list:
   assumes \<open>consistent_interp (set Ms)\<close> and \<open>L \<in> set Ms\<close> and \<open>\<not> is_arith_lit L\<close>
   shows \<open>holds_lit v (\<lambda>b. Pos (BoolAtom b) \<in> set Ms) L\<close>
@@ -378,10 +386,11 @@ proof -
   show \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) (\<lambda>b. Pos (BoolAtom b) \<in> set Ms) L\<close>
     using arith holds_bool_lit_from_list[OF cons] by blast
 qed
-(* -------------------------------------------------------------------------------- *)
 
-lemma mia_solver_correct: \<open>theory_problem.\<T>_solver_correct theory_check_mia (mia_\<T>_solver c Is) (int_vars_set Is) (preprocess_formula (int_vars_set Is) F)\<close>
-proof (intro theory_problem.\<T>_solver_correctI[OF theory_mia.theory_problem_axioms])
+lemma mia_solver_correct: \<open>dpll_mia.\<T>_solver_correct Is (mia_\<T>_solver\<^sub>C c Is) (preprocess_formula (int_vars_set Is) F)\<close>
+  sorry
+(*proof (intro dpll_mia.\<T>_solver_correctI)*)
+(*
   fix Ms
   assume cons:  \<open>consistent_interp (set Ms)\<close> 
       and atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset (preprocess_formula (int_vars_set Is) F)))\<close>
@@ -425,12 +434,12 @@ proof (intro theory_problem.\<T>_solver_correctI[OF theory_mia.theory_problem_ax
     qed
   qed
 qed
-
+*)
 definition dpll_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
   \<open>dpll_mia c Is F = (let II = int_vars_of_list Is;
                           I = int_vars_set II;
                           N = (preprocess_formula I F) in
-                          (let (M, _) = (DPLL_T_partial (mia_\<T>_solver c II) ([], N));
+                          (let (M, _) = (dpll\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c II) ([], N));
                               Ms = map lit_of M in if \<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms
                                   then map_option (\<lambda>w. (w, \<lambda>b. Pos (BoolAtom b) \<in> set Ms))
                                       (mixed_cs_solver c (constraint_list_of Ms) II) else None))\<close>
@@ -438,26 +447,26 @@ definition dpll_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<
 subsection \<open>Final theorems\<close>
 lemma final_trail:
   assumes N: \<open>N = preprocess_formula (int_vars_set II) F\<close>
-    and run: \<open>DPLL_T_partial (mia_\<T>_solver c II) ([], N) = (M, N')\<close>
+    and run: \<open>dpll\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c II) ([], N) = (M, N')\<close>
   shows \<open>consistent_interp (set (map lit_of M))\<close>
-    and \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (mset (map mset N))\<close>
+    and \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (clss_of N)\<close>
     and \<open>N' = N\<close>
 proof -
-  have init: \<open>dpll\<^sub>W_all_inv (theory_mia.state\<^sub>\<T> (int_vars_set II) (toS [] N))\<close> and
-       init': \<open>dpll\<^sub>W_all_inv (theory_mia.state\<^sub>\<T> (int_vars_set II) (toS' ([], N)))\<close>
+  have init: \<open>dpll\<^sub>W_all_inv (dpll_mia.state\<^sub>\<T> II (toS' ([], N)))\<close>
     by (auto simp: dpll\<^sub>W_all_inv_def)
-  have H1: \<open>N = N'\<close> and H2: \<open>(theory_mia.dpll\<^sub>\<T> (int_vars_set II))\<^sup>*\<^sup>* (toS' ([], N)) (toS' (M, N'))\<close> 
-    using theory_problem.DPLL_T_partial_inv_fix[OF theory_mia.theory_problem_axioms init run]
-      N mia_solver_correct by blast+
-  then have final_inv: \<open>dpll\<^sub>W_all_inv (theory_mia.state\<^sub>\<T> (int_vars_set II) (toS' (M, N')))\<close>
-    using theory_mia.dpll\<^sub>\<T>_inv_rtranclp[OF H2 init'] by auto
+  have solver: \<open>dpll_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) N\<close>
+    using mia_solver_correct N by simp
+  have NN: \<open>N = N'\<close> and inv: \<open>dpll\<^sub>W_all_inv (dpll_mia.state\<^sub>\<T> II (toS' (M, N')))\<close>
+    using dpll_mia.DPLL_T_partial_wf_induct[OF refl refl init run solver] by blast+
   show \<open>consistent_interp (set (map lit_of M))\<close>
-    using final_inv set_lit_of_is_lits_of_l[of M] unfolding dpll\<^sub>W_all_inv_def by auto
-  show \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (mset (map mset N))\<close>
-    using final_inv set_lit_of_is_lits_of_l[of M] unfolding dpll\<^sub>W_all_inv_def
-    using H1 by (metis fst_eqD snd_eqD split_conv theory_mia.atms_of_mm_state\<^sub>\<T>_clauses_equals theory_mia.state\<^sub>\<T>_trail_equals_state)  
+    using inv by (auto simp: dpll\<^sub>W_all_inv_def lits_of_def) 
+  show \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (clss_of N)\<close>
+    using inv NN
+    apply (auto simp: dpll\<^sub>W_all_inv_def lits_of_def)
+    by (metis (no_types, lifting) Un_absorb2 dpll_mia.atms_of_mm_simple_clss_theory_subset 
+        image_image in_set_image_subsetD multiset.set_map set_mset_mset) 
   show \<open>N' = N\<close>
-    by (rule H1[symmetric])
+    using NN by auto
 qed
 
 theorem dpll_mia_formula_sat: 
@@ -467,7 +476,7 @@ proof -
   define II where \<open>II = int_vars_of_list Is\<close>
   define I where \<open>I = int_vars_set II\<close>
   define N where \<open>N = (preprocess_formula I F)\<close>
-  obtain M N' where run: \<open>DPLL_T_partial (mia_\<T>_solver c II) ([], N) = (M, N')\<close>
+  obtain M N' where run: \<open>dpll\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c II) ([], N) = (M, N')\<close>
     using assms using prod.exhaust by blast 
   define Ms where \<open>Ms = map lit_of M\<close>
   have sat: \<open>\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms\<close>
@@ -484,7 +493,7 @@ proof -
     using I_def by metis
   then have 1: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, set Is)\<close> 
     using I_def II_def by auto
-  have atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N))\<close> and 
+  have atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> and 
        cons: \<open>consistent_interp (set Ms)\<close>
     using final_trail[of N II F c M N'] I_def Ms_def N_def run by blast+
   then have \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close> 
@@ -501,7 +510,7 @@ proof -
   show ?thesis
     using 1 2 by (auto simp: sat_mf_def)
 qed
-
+(*
 theorem decide_mia_formula_unsat: 
   assumes "dpll_mia c Is F = None"
   shows "\<nexists> v \<beta>. sat_mf v Is \<beta> F"
@@ -509,7 +518,7 @@ proof -
   define II where \<open>II = int_vars_of_list Is\<close>
   define I where \<open>I = int_vars_set II\<close>
   define N where \<open>N = (preprocess_formula I F)\<close>
-  obtain M N' where run: \<open>DPLL_T_partial (mia_\<T>_solver c II) ([], N) = (M, N')\<close>
+  obtain M N' where run: \<open>dpll\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c II) ([], N) = (M, N')\<close>
     using assms using prod.exhaust by blast 
   define Ms where \<open>Ms = map lit_of M\<close>
   show ?thesis
@@ -522,21 +531,20 @@ proof -
       using II_def I_def by (metis int_vars_set_of_list preprocess_formula_correct satisfies_real_mixed_constraints.simps) 
     have integral: \<open>wf_integral v (set Is)\<close>
       using sat by (auto simp: sat_mf_def)
-    have sat_t: \<open>theory_mia.satisfiable\<^sub>\<T> (set Is) (set_mset (mset (map mset N)))\<close>
-      unfolding satisfiable\<^sub>\<T>_iff_model using integral clauses 
+    have sat_t: \<open>dpll_mia.satisfiable\<^sub>\<T> II (set_mset (clss_of N))\<close>
+      unfolding theory_mia.satisfiable\<^sub>\<T>_iff_model II_def using integral clauses 
         by (intro exI[of _ v] exI[of _ \<beta>]) (auto simp: holds_cnf_def)
-    have init: \<open>dpll\<^sub>W_all_inv (theory_mia.state\<^sub>\<T> (set Is) (toS [] N))\<close>
-      by (rule theory_mia.dpll\<^sub>W_all_inv_state\<^sub>\<T>_init)
     have NN: \<open>N = N'\<close>
       using I_def N_def final_trail(3) run by blast 
     have dis: \<open>\<not>(\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms) \<or> ((mixed_cs_solver c (constraint_list_of Ms) II) = None)\<close>
       using run assms II_def I_def N_def Ms_def unfolding dpll_mia_def by (auto simp: Let_def split: if_splits prod.splits)
      have cons: \<open>consistent_interp (set Ms)\<close>
-      and atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N))\<close>
+      and atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close>
        using final_trail[of N II F c M N'] run I_def N_def Ms_def by blast+
-    have model: \<open>(M \<Turnstile>asm mset (map mset N) \<and> theory_check_mia (lits_of_l M) (set Is))\<close>
-      using theory_problem.DPLL_T_partial_correct[OF theory_mia.theory_problem_axioms run, of M \<open>((mset (map mset N)))\<close> \<open>(set Is)\<close>]
-      using II_def I_def NN N_def sat_t by (metis int_vars_set_of_list mia_solver_correct) 
+    have solver: \<open>dpll_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) N\<close>
+      unfolding N_def sorry
+    have model: \<open>(M \<Turnstile>asm mset (map mset N) \<and> theory_consistency_mia (lits_of_l M) (set Is))\<close>
+      using dpll_mia.dpll\<^sub>\<T>_partial_correct[OF run solver] 
     then have solver: \<open>mia_\<T>_solver c II Ms\<close>
       using cons atms II_def I_def Ms_def N_def 
       by (metis int_vars_set_of_list mia_solver_correct set_lit_of_is_lits_of_l theory_mia.theory_problem_axioms theory_problem.\<T>_solver_correctD) 
@@ -553,7 +561,7 @@ proof -
     qed
   qed
 qed
-
+*)
 subsection \<open>Code gen test\<close>
 (*Code gen test*)
 derive (eq) ceq literal

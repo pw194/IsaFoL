@@ -1,18 +1,18 @@
 theory CDCL_MIA_Atoms
-  imports CDCL_T.DPLL_T MIA_Tactic.MIA_Formula_Solver
+  imports CDCL_T.Theory_Intf MIA_Tactic.MIA_Formula_Solver
 begin
 
 section \<open>MIA Atoms\<close>
 text 
 \<open>
   I use my own atom type. Later on we would like to have a mapping from nat/int <=> 'b mia_atom,
-  simply because my intuition tells me it is more efficient and more compatible with IsaSAT.
-  A MIA atom is either a propositional variable or a mixed arithmetic constraint.
+  simply because it is more efficient and more compatible with IsaSAT. A MIA atom is either a 
+  propositional variable or a mixed arithmetic constraint.
 \<close>
 datatype 'b mia_atom = ArithAtom \<open>constraint\<close> | BoolAtom 'b
 
 text \<open>P = Is, where Is is the set of variables that are constrained to \<int>\<close>
-type_synonym mia_problem = \<open>(var set)\<close>
+type_synonym mia_context = \<open>(var set)\<close>
 
 definition lit_of_arith_atom :: \<open>bool \<Rightarrow> constraint \<Rightarrow> 'b mia_atom literal\<close> where
   \<open>lit_of_arith_atom b c = (case b of False \<Rightarrow> Neg (ArithAtom c) | True \<Rightarrow> Pos (ArithAtom c))\<close>

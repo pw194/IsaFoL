@@ -2,11 +2,8 @@ theory CDCL_MIA_Implementation_New
   imports CDCL_MIA_Interp CDCL_T.CDCL_T_Implementation
 begin
 
-interpretation cdcl_mia: cdcl\<^sub>\<T>_impl theory_entails_clauses_mia theory_check_mia \<open>set Is\<close> for Is
-  apply unfold_locales
-  apply (simp add: theory_mia.theory_model_sound)
-  apply (meson theory_mia.theory_model_found_or_conflict)
-  by (simp add: theory_mia.theory_extendable)
+interpretation cdcl_mia: cdcl\<^sub>\<T>_impl theory_entails_clauses_mia theory_consistency_mia \<open>set Is\<close> for Is
+  using ax1 ax2 ax3 by unfold_locales
 
 subsection \<open>CNF conversion\<close>
 text \<open>For the CNF we simply multiply out / distribute, which leads to an exponential blowup\<close>
@@ -88,14 +85,14 @@ definition mia_\<T>_solver\<^sub>C :: \<open>'c :: lira_solver_config \<Rightarr
   \<open>mia_\<T>_solver\<^sub>C c Is Ms = (if Option.is_none (mia_\<T>_solver c Is Ms) then Some Ms else None)\<close>
 
 lemma mia_solver_iff:
-  \<open>(\<not> Option.is_none (mia_\<T>_solver c Is Ms)) \<longleftrightarrow> theory_check_mia (set Ms) (set Is)\<close>
+  \<open>(\<not> Option.is_none (mia_\<T>_solver c Is Ms)) \<longleftrightarrow> theory_consistency_mia (set Ms) (set Is)\<close>
 proof
   assume \<open>\<not> Option.is_none (mia_\<T>_solver c Is Ms)\<close>
   then obtain v \<beta> where sat: \<open>sat_mf v Is \<beta> (Conj (map lit_to_mf Ms))\<close>
     using decide_mia_formula_sat unfolding mia_\<T>_solver_def
     by (metis is_none_code(1) option.exhaust surj_pair)  
-  show \<open>theory_check_mia (set Ms) (set Is)\<close>
-    unfolding theory_check_mia_def 
+  show \<open>theory_consistency_mia (set Ms) (set Is)\<close>
+    unfolding theory_consistency_mia_def 
   proof (intro exI[of _ v] exI[of _ \<beta>] conjI)
     show \<open>wf_integral v (set Is)\<close>
       using sat unfolding sat_mf_def by auto 
@@ -104,9 +101,9 @@ proof
       using sat unfolding sat_mf_def using sat_conj by blast 
   qed
 next
-  assume A1: \<open>theory_check_mia (set Ms) (set Is)\<close>
+  assume A1: \<open>theory_consistency_mia (set Ms) (set Is)\<close>
   then obtain v \<beta> where integral: \<open>wf_integral v (set Is)\<close> \<open>Ball (set Ms) (holds_lit v \<beta>)\<close>
-    by (auto simp: theory_check_mia_def)
+    by (auto simp: theory_consistency_mia_def)
   then have con: \<open>sat_mf_struct v \<beta> (Conj (map lit_to_mf Ms))\<close>
     using sat_conj by blast 
   show \<open>\<not> Option.is_none (mia_\<T>_solver c Is Ms)\<close>
@@ -126,7 +123,7 @@ proof (intro cdcl_mia.\<T>_solver_correctI)
   assume cons: \<open>consistent_interp (set Ms)\<close> and
          atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N))\<close> and
          none: \<open>mia_\<T>_solver\<^sub>C c Is Ms = None\<close>
-  then show \<open>theory_check_mia (set Ms) (set Is)\<close>
+  then show \<open>theory_consistency_mia (set Ms) (set Is)\<close>
     using mia_solver_iff by (metis mia_\<T>_solver\<^sub>C_def option.discI) 
 next
   fix Ms \<eta>
@@ -135,7 +132,7 @@ next
          some: \<open>mia_\<T>_solver\<^sub>C c Is Ms = Some \<eta>\<close>
   have A: \<open>set \<eta> \<subseteq> set Ms\<close> (is ?A)
     using some by (auto simp: mia_\<T>_solver\<^sub>C_def split: if_splits)
-  moreover have B: \<open>\<not> theory_check_mia (set \<eta>) (set Is)\<close> (is ?B)
+  moreover have B: \<open>\<not> theory_consistency_mia (set \<eta>) (set Is)\<close> (is ?B)
     using some by (metis mia_\<T>_solver\<^sub>C_def mia_solver_iff option.discI option.inject)
   moreover have C: \<open>theory_entails_clauses_mia (set Is) {#mset (remdups (map uminus \<eta>))#}\<close> (is ?C)
     using theory_inconsistent_negation_valid
@@ -150,13 +147,6 @@ definition cdcl_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<
                           (M, _, _, E) = cdcl\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c Is) ([], N, [], None);
                           Ms = map lit_of M
                        in case E of None \<Rightarrow> mia_\<T>_solver c Is Ms | Some _ \<Rightarrow> None)\<close>
-(*
-definition dpll_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
-  \<open>dpll_mia c Is F = (let N = to_cnf F;
-      (M, _) = DPLL_T_partial (\<lambda>Ms. \<not> Option.is_none (mia_\<T>_solver c Is Ms)) ([], N);
-      Ms = map lit_of M
-    in if \<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms then mia_\<T>_solver c Is Ms else None)\<close>
-*)
 
 theorem dpll_mia_formula_sat: 
   assumes "cdcl_mia c Is F = Some (v, \<beta>)"
@@ -186,7 +176,7 @@ proof -
   have \<open>conflicting (toS (M, N', U, E)) = None\<close>
     using raw_conflicting_conv raw_conflicting_noTrue_iff_toS no_conf by blast 
   then have asm: \<open>trail (toS (M, N', U, E)) \<Turnstile>asm mset `# mset N\<close>
-       \<open>theory_check_mia (lits_of_l (trail (toS (M, N', U, E)))) (set Is)\<close>
+       \<open>theory_consistency_mia (lits_of_l (trail (toS (M, N', U, E)))) (set Is)\<close>
        \<open>cdcl_mia.satisfiable\<^sub>\<T> Is (set_mset (mset `# mset N))\<close>
     using cdcl_mia.cdcl\<^sub>\<T>_partial_correct[OF run dis solver] by auto
   have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
@@ -198,9 +188,6 @@ proof -
     using N_def all sat satconjmf to_cnf_remdups_correct[of \<open>of_rat_val v\<close> \<beta> F]
     by (meson holds_cnf_def sat_mf_def to_cnf_correct) 
 qed
-
-lemma todo: \<open>cdcl_mia.satisfiable\<^sub>\<T> Is N \<longleftrightarrow> theory_mia.satisfiable\<^sub>\<T> (set Is) N\<close>
-  by (simp add: cdcl_mia.satisfiable\<^sub>\<T>_def theory_mia.satisfiable\<^sub>\<T>_def)
 
 theorem decide_mia_formula_unsat: 
   assumes "cdcl_mia c Is F = None"
@@ -221,10 +208,8 @@ proof
     using mia_solver_correct by auto
   have models: \<open>\<forall>C \<in># mset `# mset N. \<exists>L \<in># C. holds_lit v \<beta> L\<close>
     using clauses by (auto simp: holds_cnf_def)
-  then have \<open>theory_mia.satisfiable\<^sub>\<T> (set Is) (set_mset (mset `# mset N))\<close>
-    using satisfiable\<^sub>\<T>_iff_model integral by blast 
   then have sat_t: \<open>cdcl_mia.satisfiable\<^sub>\<T> Is (set_mset (mset `# mset N))\<close>
-    by (simp add: todo)
+    using theory_mia.satisfiable\<^sub>\<T>_iff_model integral by blast 
   show \<open>False\<close> proof(cases \<open>E \<noteq> None\<close>)
     case True
     then have \<open>conflicting (toS (M, N', U, E)) \<noteq> None\<close>
@@ -239,7 +224,7 @@ proof
     have \<open>E = None\<close> using False by auto 
     then have \<open>conflicting (toS (M, N', U, E)) = None\<close> 
       using raw_conflicting_conv raw_conflicting_noTrue_iff_toS by blast
-    then have H: \<open>theory_check_mia (lits_of_l (trail (toS (M, N', U, E)))) (set Is)\<close>
+    then have H: \<open>theory_consistency_mia (lits_of_l (trail (toS (M, N', U, E)))) (set Is)\<close>
       using cdcl_mia.cdcl\<^sub>\<T>_partial_correct[OF run dist solver] by auto
     have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
       by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)

@@ -2,10 +2,6 @@ theory CDCL_T_Implementation
   imports CDCL_T CDCL.CDCL_W_Implementation
 begin
 
-(*TODO: Move*)
-lemma set_lit_of_is_lits_of_l: \<open>set (map lit_of Ms) = lits_of_l Ms\<close> 
-  by (simp add: lits_of_def)
-
 type_synonym 'v cdcl\<^sub>\<T>_state = \<open>'v cdcl\<^sub>W_restart_state_inv_st\<close>
 
 fun cut_trail_wrt_clause_impl where
@@ -29,7 +25,6 @@ definition state\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state \<Rightarrow
   \<open>state\<^sub>\<T> S = (trail S, init_clss S, learned_clss S, conflicting S, (), ())\<close>
 
 (*Main functions*)
-
 definition do_cdcl\<^sub>\<T>_step where
   \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = 
     do_if_not_equal [do_conflict_step, do_propagate_step, do_skip_step, do_resolve_step,
@@ -78,10 +73,10 @@ partial_function (tailrec) cdcl\<^sub>\<T>_partial where
 (*Locale proofs*)
 
 locale cdcl\<^sub>\<T>_impl =
-  theory_context theory_entails_clauses theory_check P
+  theory_context theory_entails_clauses theory_consistency P
   for
     theory_entails_clauses :: \<open>'p \<Rightarrow> 'v clauses \<Rightarrow> bool\<close> (infix \<open>\<Turnstile>\<^sub>\<T>\<^sub>s\<close> 50) and
-    theory_check :: \<open>'v literal set \<Rightarrow> 'p \<Rightarrow> bool\<close> (infix \<open>\<Turnstile>\<^sub>\<T>\<close> 50) and
+    theory_consistency :: \<open>'v literal set \<Rightarrow> 'p \<Rightarrow> bool\<close> (infix \<open>\<Turnstile>\<^sub>\<T>\<close> 50) and
     P :: \<open>'p\<close>
 begin
 
@@ -95,7 +90,7 @@ sublocale conflict_driven_clause_learning\<^sub>\<T>
   remove_cls
   update_conflicting
   init_state
-  theory_entails_clauses theory_check P
+  theory_entails_clauses theory_consistency P
   by unfold_locales
     (auto simp: state\<^sub>\<T>_def state_def cdcl\<^sub>W_restart_mset_state_eq_eq state\<^sub>W_ops.additional_info_def[of state\<^sub>\<T>]
        cdcl\<^sub>W_restart_mset.tl_trail_add_learned_cls_commute[unfolded cdcl\<^sub>W_restart_mset_state_eq_eq]
@@ -117,56 +112,6 @@ abbreviation inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rig
 
 abbreviation stgy_step\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
   \<open>stgy_step\<^sub>\<T> S T \<equiv> cdcl_bnb_stgy (toS S) (toS T)\<close>
-
-(*I let the \<T>_solver return a \<T>-inconsistent subset of the trail now, I could also already let it
-  return a clause but I am not sure which approach is better yet, so I went with what I would do
-  on paper for now, I can still change it later on
-*)
-definition \<T>_solver_correct :: \<open>('v literal list \<Rightarrow> 'v literal list option) \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
-  \<open>\<T>_solver_correct \<T>_solver N \<longleftrightarrow>
-         (\<forall>Ms. consistent_interp (set Ms) 
-             \<longrightarrow> atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N)) 
-             \<longrightarrow> (case \<T>_solver Ms of None \<Rightarrow> (set Ms) \<Turnstile>\<^sub>\<T> P |
-                    Some \<eta> \<Rightarrow> (set \<eta> \<subseteq> set Ms) 
-                               \<and> \<not>(set \<eta> \<Turnstile>\<^sub>\<T> P) 
-                               \<and> (P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #})))\<close>
-
-lemma \<T>_solver_correctI:
-  assumes none: \<open>\<And>Ms. consistent_interp (set Ms) \<Longrightarrow>
-                      atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N)) \<Longrightarrow>
-                      \<T>_solver Ms = None \<Longrightarrow> set Ms \<Turnstile>\<^sub>\<T> P\<close> and
-          some: \<open>\<And>Ms \<eta>. consistent_interp (set Ms) \<Longrightarrow>
-                      atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N)) \<Longrightarrow>
-                      \<T>_solver Ms = Some \<eta> \<Longrightarrow>
-                      set \<eta> \<subseteq> set Ms \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P) \<and>
-                      P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
-  shows \<open>\<T>_solver_correct \<T>_solver N\<close>
-  unfolding \<T>_solver_correct_def
-proof (intro allI impI)
-  fix Ms
-  assume cons: \<open>consistent_interp (set Ms)\<close> and
-         atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N))\<close>
-  show \<open>case \<T>_solver Ms of None \<Rightarrow> set Ms \<Turnstile>\<^sub>\<T> P
-          | Some \<eta> \<Rightarrow> set \<eta> \<subseteq> set Ms \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P) \<and>
-                     P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
-    using none[OF cons atms] some[OF cons atms] by (cases \<open>\<T>_solver Ms\<close>) auto
-qed
-
-lemma \<T>_solver_correctD1: 
-  assumes \<open>\<T>_solver_correct \<T>_solver N\<close> and
-          \<open>consistent_interp (set Ms)\<close> and
-          \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N))\<close> and
-          \<open>\<T>_solver Ms = None\<close>
-        shows \<open>(set Ms) \<Turnstile>\<^sub>\<T> P\<close>
-  using assms by (auto simp: \<T>_solver_correct_def)
-
-lemma \<T>_solver_correctD2: 
-  assumes \<open>\<T>_solver_correct \<T>_solver N\<close> and
-          \<open>consistent_interp (set Ms)\<close> and
-          \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N))\<close> and
-          \<open>\<T>_solver Ms = Some \<eta>\<close>
-        shows \<open>(set \<eta> \<subseteq> set Ms) \<and> \<not>(set \<eta> \<Turnstile>\<^sub>\<T> P) \<and> (P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #})\<close>
-  using assms \<T>_solver_correct_def by fastforce
 
 lemma do_conflict_step\<^sub>_stgy\<^sub>\<T>: \<open>do_conflict_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_conflict_step S)\<close>
   by (simp add: cdcl_bnb_stgy.simps do_conflict_step)
@@ -339,7 +284,7 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
           = (map convert M, mset (map mset N), mset (map mset U), None)\<close> using 1 by (auto simp: cdcl\<^sub>W_restart_mset_state)
   have init_M': \<open>lits_of_l (trail (abs_state (toS S))) = (set (map lit_of M))\<close>
     using 1 unfolding abs_state_def apply (simp add: cdcl\<^sub>W_restart_mset_state)
-    by (metis list.set_map lits_of_map_convert set_lit_of_is_lits_of_l)
+    by (metis list.set_map lits_of_map_convert lits_of_def)
     
   show ?case proof (cases \<open>\<T>_solver (map lit_of M)\<close>)
     case None
@@ -511,8 +456,30 @@ next
     by (auto simp: cdcl\<^sub>W_restart_mset_state dest: bt_cut_some_decomp)
 qed
 
+lemma no_decide_total:
+  assumes no_dec: \<open>no_step decide (toS S)\<close> and
+          no_conf: \<open>conflicting (toS S) = None\<close>
+  shows \<open>atms_of_mm (init_clss (toS S)) \<subseteq> atm_of ` lits_of_l (trail (toS S))\<close>
+proof
+  fix a
+  assume a: \<open>a \<in> atms_of_mm (init_clss (toS S))\<close>
+  show \<open>a \<in> atm_of ` lits_of_l (trail (toS S))\<close>
+  proof (rule ccontr)
+    assume \<open>a \<notin> atm_of ` lits_of_l (trail (toS S))\<close>
+    then have \<open>undefined_lit (trail (toS S)) (Pos a)\<close>
+      by (auto simp: Decided_Propagated_in_iff_in_lits_of_l rev_image_eqI
+                     atm_of_in_atm_of_set_iff_in_set_or_uminus_in_set)
+    then have \<open>decide (toS S) (cons_trail (Decided (Pos a)) (toS S))\<close>
+      using no_conf a decide.simps by auto
+      
+    then show False
+      using no_dec by blast
+  qed
+qed
+
 lemma do_conflict_opt_step_no: 
   assumes st: \<open>do_conflict_opt_step \<T>_solver S = S\<close> and
+      no_dec: \<open>no_step decide (toS S)\<close> and
          inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
       solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
   shows \<open>no_step conflict_opt (toS S)\<close> 
@@ -542,7 +509,7 @@ proof
         have cons: \<open>consistent_interp (set (map lit_of (raw_trail S)))\<close> 
           using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def 
               cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def apply (cases S; auto simp: cdcl\<^sub>W_restart_mset_state)
-          by (metis image_set lits_of_map_convert set_lit_of_is_lits_of_l)
+          by (metis image_set lits_of_map_convert lits_of_def)
         have strange: \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (abs_state (toS S))\<close>
           using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def by auto
         have atm: \<open>atm_of ` set (map lit_of (raw_trail S)) \<subseteq> atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
@@ -553,10 +520,14 @@ proof
           unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.no_strange_atm_def
           apply (cases S) apply (auto simp: cdcl\<^sub>W_restart_mset_state)
           by (metis cdcl\<^sub>W_restart_mset.in_atms_neg_defined lits_of_def)  
-
-        have tcons: \<open>(set (map lit_of (raw_trail S))) \<Turnstile>\<^sub>\<T> P\<close>
-          by (rule \<T>_solver_correctD1[OF solver cons atm none])
-
+        have \<open>atms_of_mm (init_clss (toS S)) \<subseteq> atm_of ` lits_of_l (trail (toS S))\<close>
+          by (rule no_decide_total[OF no_dec 2])
+        then have \<open>atms_of_mm (mset (map mset (raw_init_clss S))) \<subseteq> atm_of ` set (map lit_of (raw_trail S))\<close>
+          by (cases S) (simp add: cdcl\<^sub>W_restart_mset_state lits_of_def image_image)
+        then have total: \<open>atm_of ` set (map lit_of (raw_trail S)) = atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
+          using atm by auto 
+        have tcons: \<open>set (map lit_of (raw_trail S)) \<Turnstile>\<^sub>\<T> P\<close>
+          by (rule \<T>_solver_correctD1[OF solver cons total none])
         have \<open>(set (map lit_of (raw_trail S))) \<Turnstile> C\<close>
           by (rule theory_model_sound[OF tcons tent atms])
         then show \<open>False\<close> using 3 cons consistent_CNot_not by (cases S; auto simp: cdcl\<^sub>W_restart_mset_state)
@@ -607,8 +578,8 @@ proof -
           case (resolve T)
           then show ?thesis using do_resolve_step_no[OF d_no(4)] by blast
         qed
-      qed (use H inv solver st d_no in \<open>blast dest: do_conflict_step_no_step
-             do_propagate_step_no_step do_conflict_opt_step_no\<close>)+
+      qed (use do_decide_step_no[OF d_no(6)] H inv solver st d_no 
+       in \<open>blast dest: do_conflict_step_no_step do_propagate_step_no_step do_conflict_opt_step_no\<close>)+
     qed
   qed
 qed

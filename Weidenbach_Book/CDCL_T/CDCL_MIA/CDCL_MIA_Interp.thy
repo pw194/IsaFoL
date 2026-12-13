@@ -2,11 +2,11 @@ theory CDCL_MIA_Interp
 imports CDCL_MIA_Atoms
 begin
 
-section \<open>MIA theory_problem interpretation\<close>
+section \<open>MIA Interpretation\<close>
 text 
 \<open>
-  The purpose of this file is to instantiate the theory_problem locale with the MIA theory.
-  This gives us the correctness of abstract DPLL(\<T>) instantiated to abstract DPLL(MIA).
+  The purpose of this file is to instantiate the theory_context locale with the MIA theory.
+  This gives us the correctness of abstract our abstract calculi, instantiated with \<T> = MIA.
 \<close>
 
 subsection \<open>Integral constraint\<close>
@@ -19,18 +19,19 @@ abbreviation wf_integral :: \<open>(nat \<Rightarrow> real) \<Rightarrow> var se
 subsection \<open>Consistency and entailment\<close>
 text \<open>This is our \<open>I \<Turnstile>\<^sub>\<T> P\<close>. It models asking the \<T>_solver for the consistency of
       a set of theory literals (which implicitly means the consistency of the conjunction of
-      theory literals).\<close>
-definition theory_check_mia :: \<open>'b mia_atom literal set \<Rightarrow> mia_problem \<Rightarrow> bool\<close> where
-  \<open>theory_check_mia I P = (\<exists>v \<beta>. (wf_integral v P) \<and> (\<forall>L \<in> I. holds_lit v \<beta> L))\<close>
+      theory literals / the consistency of a trail).\<close>
+definition theory_consistency_mia :: \<open>'b mia_atom literal set \<Rightarrow> mia_context \<Rightarrow> bool\<close> where
+  \<open>theory_consistency_mia I P = (\<exists>v \<beta>. (wf_integral v P) \<and> (\<forall>L \<in> I. holds_lit v \<beta> L))\<close>
 
 text \<open>This is our \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s N\<close>. A clause set N is valid with respect to P if all the clauses in 
       it are valid in the theory.\<close>
-definition theory_entails_clauses_mia :: \<open>mia_problem \<Rightarrow> 'b mia_atom clauses \<Rightarrow> bool\<close> where
+definition theory_entails_clauses_mia :: \<open>mia_context \<Rightarrow> 'b mia_atom clauses \<Rightarrow> bool\<close> where
   \<open>theory_entails_clauses_mia P N = (\<forall>v \<beta>. (wf_integral v P) \<longrightarrow> (\<forall>C \<in># N. \<exists>L \<in># C. holds_lit v \<beta> L))\<close>
 
+subsection \<open>Auxiliary lemmas\<close>
 text \<open>A useful lemma that I noticed during the \<open>cdcl\<^sub>\<T>\<close> implementation\<close>
 lemma theory_inconsistent_negation_valid:
-  assumes \<open>\<not> theory_check_mia Ms P\<close> and 
+  assumes \<open>\<not> theory_consistency_mia Ms P\<close> and 
           \<open>set_mset C = uminus ` Ms\<close>
   shows \<open>theory_entails_clauses_mia P {#C#}\<close>
 proof(rule ccontr)
@@ -40,21 +41,21 @@ proof(rule ccontr)
     by (metis (mono_tags, lifting) in_multiset_nempty member_add_mset theory_entails_clauses_mia_def)
   then have \<open>(\<forall>L \<in># C. (holds_lit v \<beta> (uminus L)))\<close>
     using holds_lit_valid by blast
-  then have \<open>theory_check_mia Ms P\<close> using assms(2) integral
-    by (metis Partial_Herbrand_Interpretation.uminus_lit_swap in_image_uminus_uminus theory_check_mia_def)
+  then have \<open>theory_consistency_mia Ms P\<close> using assms(2) integral
+    by (metis Partial_Herbrand_Interpretation.uminus_lit_swap in_image_uminus_uminus theory_consistency_mia_def)
   then show \<open>False\<close> using assms(1) by auto
 qed 
 
 subsection \<open>The interpretation\<close>
-text \<open>The locale axioms are shown in order of appearance in \<^file>\<open>../DPLL_T.thy\<close>\<close>
+text \<open>The locale axioms are shown in order of appearance in \<^file>\<open>../Theory_Intf.thy\<close>\<close>
 lemma ax1:
-  assumes check: \<open>theory_check_mia I P\<close> 
-       and tent: \<open>theory_entails_clauses_mia P {#C#}\<close> 
-       and atms: \<open>atms_of C \<subseteq> atm_of ` I\<close> 
+  assumes check: \<open>theory_consistency_mia I P\<close> and 
+           tent: \<open>theory_entails_clauses_mia P {#C#}\<close> and 
+           atms: \<open>atms_of C \<subseteq> atm_of ` I\<close> 
   shows \<open>I \<Turnstile> C\<close>
 proof(rule ccontr)
   obtain v \<beta> where integral: \<open>(wf_integral v P)\<close> and holds: \<open>(\<forall>L \<in> I. holds_lit v \<beta> L)\<close>
-    using check by (auto simp: theory_check_mia_def)
+    using check by (auto simp: theory_consistency_mia_def)
   then have ex: \<open>\<exists>L \<in># C. holds_lit v \<beta> L\<close>
     using tent unfolding theory_entails_clauses_mia_def
     by auto 
@@ -66,25 +67,20 @@ proof(rule ccontr)
 qed
 
 lemma ax2:
-  assumes cons: \<open>consistent_interp I\<close> 
-      and atms: \<open>atm_of ` I = atms_of_mm N\<close> 
-       and sat: \<open>I \<Turnstile>sm N\<close>
-  shows \<open>theory_check_mia I P \<or> (\<exists>C. I \<Turnstile>s CNot C \<and> theory_entails_clauses_mia P {#C#} \<and> C \<in> simple_clss (atm_of ` I))\<close>
-proof (cases \<open>theory_check_mia I P\<close>)
+  assumes cons: \<open>consistent_interp I\<close> and 
+           fin: \<open>finite I\<close> 
+  shows \<open>theory_consistency_mia I P \<or> (\<exists>C. I \<Turnstile>s CNot C \<and> theory_entails_clauses_mia P {#C#} \<and> C \<in> simple_clss (atm_of ` I))\<close>
+proof (cases \<open>theory_consistency_mia I P\<close>)
   case True
   then show ?thesis by auto
 next
   case False
   then show ?thesis 
-    unfolding theory_check_mia_def
+    unfolding theory_consistency_mia_def
   proof(intro disjI2)
     let ?C = \<open>{#- L. L \<in># mset_set I#}\<close> \<comment> \<open>Is a prop. conflict, theory entailed and simple\<close>
     assume A1: \<open>\<not> (\<exists>v \<beta>. (wf_integral v P) \<and> (\<forall>L \<in> I. holds_lit v \<beta> L))\<close>
-    have \<open>finite (atm_of ` I)\<close> by (simp add: assms(2)) 
-    moreover have \<open>I \<subseteq> Pos ` (atm_of ` I) \<union> Neg ` (atm_of ` I)\<close> by (smt (cvc5, interleave) Set.basic_monos(7) Un_subset_iff imageI imageI literal.exhaust_sel subsetI) 
-    ultimately have fin: \<open>finite I\<close> using atms
-     by (metis finite_imageI infinite_Un rev_finite_subset)
-     have cnot: \<open>I \<Turnstile>s CNot ?C\<close> using cons by (simp add: fin true_clss_def_iff_negation_in_model) 
+    have cnot: \<open>I \<Turnstile>s CNot ?C\<close> using cons by (simp add: fin true_clss_def_iff_negation_in_model) 
     have atmsub: \<open>atms_of ?C \<subseteq> atm_of ` I\<close> using fin by (metis atms_of_def atms_of_pNeg finite_set_mset_mset_set pNeg_def set_eq_subset)
     have dis: \<open>distinct_mset ?C\<close> by (metis distinct_mset_pNeg_iff is_mset_set pNeg_def)
     have taut: \<open>\<not>tautology ?C\<close> using assms(1) cnot consistent_CNot_not_tautology by blast 
@@ -111,13 +107,13 @@ next
 qed
 
 lemma ax3:
-  assumes cons: \<open>consistent_interp I\<close> 
-      and atms: \<open>atm_of ` I \<subseteq> atms_of_mm N\<close> 
-      and check: \<open>theory_check_mia I P\<close> 
-  shows \<open>\<exists>J. (theory_check_mia J P) \<and> I \<subseteq> J \<and> (atm_of ` J = atms_of_mm N) \<and> consistent_interp J\<close>
+  assumes cons: \<open>consistent_interp I\<close> and 
+          atms: \<open>atm_of ` I \<subseteq> atms_of_mm N\<close> and 
+         check: \<open>theory_consistency_mia I P\<close> 
+  shows \<open>\<exists>J. (theory_consistency_mia J P) \<and> I \<subseteq> J \<and> (atm_of ` J = atms_of_mm N) \<and> consistent_interp J\<close>
 proof -
   obtain v \<beta> where integral: \<open>(wf_integral v P)\<close> and holds: \<open>(\<forall>L \<in> I. holds_lit v \<beta> L)\<close>
-    using assms by (auto simp: theory_check_mia_def)
+    using assms by (auto simp: theory_consistency_mia_def)
   let ?J = \<open>I \<union> {L. atm_of L \<in> atms_of_mm N \<and> atm_of L \<notin> (atm_of ` I) \<and> holds_lit v \<beta> L}\<close>
   have H1: \<open>I \<subseteq> ?J\<close> by auto
   have H2: \<open>(atm_of ` ?J = atms_of_mm N)\<close>
@@ -146,38 +142,43 @@ proof -
     using holds by fastforce 
   then have H3: \<open>consistent_interp ?J\<close>
     unfolding consistent_interp_def using holds_lit_contradiction by blast 
-  then have H4: \<open>theory_check_mia ?J P\<close>
-    unfolding theory_check_mia_def
+  then have H4: \<open>theory_consistency_mia ?J P\<close>
+    unfolding theory_consistency_mia_def
     using all integral by blast 
-  show \<open>\<exists>J. theory_check_mia J P \<and> I \<subseteq> J \<and> atm_of ` J = atms_of_mm N \<and> consistent_interp J\<close>
+  show \<open>\<exists>J. theory_consistency_mia J P \<and> I \<subseteq> J \<and> atm_of ` J = atms_of_mm N \<and> consistent_interp J\<close>
     using H2 H3 H4 by blast 
 qed
 
-interpretation theory_mia: theory_problem theory_entails_clauses_mia theory_check_mia
-  apply (unfold_locales)
-  subgoal for I N P using ax1 by auto
-  subgoal for I N P using ax2 by blast
-  subgoal for I N P using ax3 by auto
-  done
-
-subsection \<open>Soundness\<close>
+subsection \<open> Interpretation and Soundness\<close>
 text 
 \<open>
   We can now establish an equivalence between the notion of abstract theory satisfaction of 
-  a clause set \<open>N\<close> and the satisfaction of the literals over the theory. This is not yet the final
+  a clauses \<open>N\<close> and the satisfaction of the literals over the theory. This is not yet the final
   theorem that links to the MIA decision procedure.
 \<close>
-theorem satisfiable\<^sub>\<T>_iff_model: \<open>theory_mia.satisfiable\<^sub>\<T> P (set_mset N) 
+
+locale theory_mia =
+  fixes P :: mia_context
+begin
+
+sublocale theory_context theory_entails_clauses_mia theory_consistency_mia P
+  apply unfold_locales
+  subgoal for I N using ax1 by auto
+  subgoal for I using ax2 by auto
+  subgoal for I N using ax3 by auto
+  done
+
+theorem satisfiable\<^sub>\<T>_iff_model: \<open>satisfiable\<^sub>\<T> (set_mset N) 
                               \<longleftrightarrow> (\<exists>v \<beta>. wf_integral v P \<and> (\<forall>C \<in># N. (\<exists>L \<in># C. holds_lit v \<beta> L)))\<close>
 proof 
-  assume \<open>theory_mia.satisfiable\<^sub>\<T> P (set_mset N)\<close>
-  then obtain I where sat: \<open>I \<Turnstile>sm N\<close> 
-           and check: \<open>theory_check_mia I P\<close> 
-           and cons: \<open>consistent_interp I\<close> 
-           and atms: \<open>atm_of ` I = atms_of_mm N\<close>
-    by (auto simp: theory_mia.satisfiable\<^sub>\<T>_def)
+  assume \<open>satisfiable\<^sub>\<T> (set_mset N)\<close>
+  then obtain I where sat: \<open>I \<Turnstile>sm N\<close> and 
+                    check: \<open>theory_consistency_mia I P\<close> and 
+                     cons: \<open>consistent_interp I\<close> and 
+                     atms: \<open>atm_of ` I = atms_of_mm N\<close>
+    by (auto simp: satisfiable\<^sub>\<T>_def)
   then obtain v \<beta> where integral: \<open>(wf_integral v P)\<close> and holds: \<open>(\<forall>L \<in> I. holds_lit v \<beta> L)\<close>
-    using check by (auto simp: theory_check_mia_def)
+    using check by (auto simp: theory_consistency_mia_def)
   show \<open>\<exists>v \<beta>. wf_integral v P \<and> (\<forall>C\<in>#N. \<exists>L\<in>#C. holds_lit v \<beta> L)\<close>
   proof (rule exI[of _ v], rule exI[of _ \<beta>], rule conjI)
     show \<open>wf_integral v P\<close> using integral by auto
@@ -197,8 +198,8 @@ next
   let ?I = \<open>{L | L. (atm_of L \<in> atms_of_mm N) \<and> holds_lit v \<beta> L}\<close>
   have 1: \<open>?I \<Turnstile>sm N\<close>
     by (simp add: in_implies_atm_of_on_atms_of_ms local.holds true_cls_def true_clss_def) 
-  have 2: \<open>theory_check_mia ?I P\<close>
-    using integral theory_check_mia_def by fastforce
+  have 2: \<open>theory_consistency_mia ?I P\<close>
+    using integral theory_consistency_mia_def by fastforce
   have 3: \<open>consistent_interp ?I\<close>
     using consistent_interp_def holds_lit_contradiction by auto 
   have 4: \<open>atm_of ` ?I = atms_of_mm N\<close>
@@ -232,9 +233,11 @@ next
       qed
     qed
   qed
-  show \<open>theory_mia.satisfiable\<^sub>\<T> P (set_mset N)\<close> \<comment> \<open>Follows straightforward by construction of ?I\<close>
-    unfolding theory_mia.satisfiable\<^sub>\<T>_def 
+  show \<open>satisfiable\<^sub>\<T> (set_mset N)\<close> \<comment> \<open>Follows straightforward by construction of ?I\<close>
+    unfolding satisfiable\<^sub>\<T>_def 
     using 1 2 3 4 by auto 
 qed
+
+end
 
 end
