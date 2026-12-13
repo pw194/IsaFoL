@@ -121,7 +121,7 @@ corollary mia_solver_correct: \<open>cdcl_mia.\<T>_solver_correct Is (mia_\<T>_s
 proof (intro cdcl_mia.\<T>_solver_correctI)
   fix Ms
   assume cons: \<open>consistent_interp (set Ms)\<close> and
-         atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (mset (map mset N))\<close> and
+         atms: \<open>atm_of ` set Ms = atms_of_mm (clss_of N)\<close> and
          none: \<open>mia_\<T>_solver\<^sub>C c Is Ms = None\<close>
   then show \<open>theory_consistency_mia (set Ms) (set Is)\<close>
     using mia_solver_iff by (metis mia_\<T>_solver\<^sub>C_def option.discI) 
@@ -268,7 +268,7 @@ definition F :: \<open>var mia_formula\<close> where
   \<open>F = Conj [Disj [Lit True (GT (lp_monom 1 0) 5), BVar True 1],    
               Disj [Lit True (LT (lp_monom 1 0) 3), BVar True 2]]\<close>
 
-(*Shows the clauses we learnt while solving the formula, e.g. *)
+(*Shows the clauses we learned while solving the formula, e.g. *)
 (*Here booleans still appear because we are returning the entire trail as explanation*)
 (*This is bad, hence the mixed_cs_solver is a better fit for it (still WIP) *)
 value \<open>fst (snd (snd (cdcl\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C Preprocess_Eqs []) ([], map remdups (to_cnf F), [], None))))\<close>

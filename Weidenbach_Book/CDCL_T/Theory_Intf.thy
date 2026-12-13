@@ -239,7 +239,6 @@ definition \<T>_solver_correct :: \<open>'v solver\<^sub>\<T> \<Rightarrow> 'v l
 
 lemma \<T>_solver_correctI:
   assumes none: \<open>\<And>Ms. consistent_interp (set Ms) \<Longrightarrow>
-                      atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N) \<Longrightarrow>
                       atm_of ` set Ms = atms_of_mm (clss_of N) \<Longrightarrow>
                       \<T>_solver Ms = None \<Longrightarrow> set Ms \<Turnstile>\<^sub>\<T> P\<close> and
           some: \<open>\<And>Ms \<eta>. consistent_interp (set Ms) \<Longrightarrow>
@@ -257,7 +256,7 @@ proof (intro allI impI)
           None \<Rightarrow> (atm_of ` set Ms = atms_of_mm (clss_of N) \<longrightarrow> set Ms \<Turnstile>\<^sub>\<T> P)
         | Some \<eta> \<Rightarrow> set \<eta> \<subseteq> set Ms \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P) \<and>
                    P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
-    using none[OF cons atms] some[OF cons atms] by (cases \<open>\<T>_solver Ms\<close>) auto
+    using none[OF cons] some[OF cons atms] by (cases \<open>\<T>_solver Ms\<close>) auto
 qed
 
 lemma \<T>_solver_correctD1:
