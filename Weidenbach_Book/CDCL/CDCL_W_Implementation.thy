@@ -12,7 +12,7 @@ text \<open>We here have a very simple implementation of Weidenbach's CDCL, base
   The goal was (as for DPLL) to test the infrastructure and see if an important lemma was missing to
   prove the correctness and the termination of a simple implementation.\<close>
 
-subsubsection \<open>Types and Instantiation\<close>
+subsubsection \<open>Types and Instantiations\<close>
 notation image_mset (infixr "`#" 90)
 
 type_synonym 'v cdcl\<^sub>W_restart_state_inv_st = "('v, 'v literal list) ann_lit list \<times>
