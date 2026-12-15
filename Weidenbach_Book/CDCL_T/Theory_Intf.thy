@@ -2,12 +2,13 @@ theory Theory_Intf
   imports Entailment_Definition.Partial_Annotated_Herbrand_Interpretation
 begin
 
+section \<open>Auxiliary things (TODO: Maybe move these)\<close>
+
 type_synonym 'v solver\<^sub>\<T> = \<open>('v literal list \<Rightarrow> 'v literal list option)\<close>
 
 abbreviation clss_of :: \<open>'v literal list list \<Rightarrow> 'v clauses\<close> where
   \<open>clss_of N \<equiv> mset (map mset N)\<close>
 
-section \<open>Auxiliary lemmas (TODO: Maybe move these)\<close>
 lemma set_lit_of_is_lits_of_l: \<open>set (map lit_of Ms) = lits_of_l Ms\<close> 
   by (simp add: lits_of_def)
 
@@ -27,10 +28,9 @@ text
     \<triangleright> theory_check_sound: says that an assignment \<open>I\<close> that is \<T>-consistent must propositionally
                           satisfy a theory entailed clause that is fully defined in \<open>I\<close>.
 
-    \<triangleright> theory_model_found_or_conflict: tells us that an \<T>-inconsistency of a consistent 
-      total assignment \<open>I\<close> which is a model means, that there exists some simple clause the 
-      theory entails, and which is false under \<open>I\<close>. Further, and it can be explained only 
-      with atoms of \<open>I\<close>. The atoms of \<open>I\<close> must be the same as the atoms of a clause set \<open>N\<close>.
+    \<triangleright> theory_model_found_or_conflict: tells us that a \<T>-inconsistency of a finite assignment \<open>I\<close>
+      means, that there exists some simple clause which the theory entails, and which is falsified 
+      by \<open>I\<close>. Further, the conflict can be explained solely with atoms in \<open>I\<close>.
 
     \<triangleright> theory_extendable: is an experimental addition to the locale as it was needed for a proof.
                          It allows us to extend a consistent, partial model of the theory, to a 
@@ -68,10 +68,6 @@ lemma simple_clss_theory_finite: \<open>finite ({C \<in> simple_clss (atms_of_mm
 lemma simple_clss_theory_distinct: \<open>distinct_mset (simple_clss_theory N)\<close>
   by (simp add: simple_clss_theory_def)
 
-lemma simple_clss_theory_distinct_mset_mset: \<open>distinct_mset_mset (simple_clss_theory N)\<close>
-  apply (simp add: simple_clss_theory_def simple_clss_def)
-  by (metis (no_types, lifting) distinct_mset_set_def finite_set_mset_mset_set in_multiset_nempty mem_Collect_eq mset_set.infinite) 
-
 lemma set_mset_simple_clss_theory:
   \<open>set_mset (simple_clss_theory N) = {C \<in> simple_clss (atms_of_mm N). P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}}\<close>
   by (simp add: simple_clss_finite simple_clss_theory_def simple_clss_theory_distinct)
@@ -79,6 +75,9 @@ lemma set_mset_simple_clss_theory:
 lemma atms_of_mm_simple_clss_theory_subset:
   \<open>atms_of_mm (simple_clss_theory N) \<subseteq> atms_of_mm N\<close>
   by (auto simp: set_mset_simple_clss_theory simple_clss_def atms_of_ms_def)
+
+lemma simple_clss_theory_distinct_mset_mset: \<open>distinct_mset_mset (simple_clss_theory N)\<close>
+  by (auto simp: distinct_mset_set_def set_mset_simple_clss_theory simple_clss_def)
 
 text 
 \<open>
@@ -97,7 +96,7 @@ lemma theory_conflict_trail:
   obtain D where \<open>(lits_of_l M) \<Turnstile>s CNot D\<close> \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#D#}\<close> \<open>D \<in> simple_clss (atm_of ` (lits_of_l M))\<close>
     using theory_model_found_or_conflict [OF cons _] conf by auto
   then show ?thesis
-    using that unfolding true_annots_true_cls by auto
+    using that by (auto simp: true_annots_true_cls)
 qed
 
 lemma theory_conflict_assignment:
@@ -112,9 +111,9 @@ lemma theory_conflict_assignment:
   obtain D where \<open>I \<Turnstile>s CNot D\<close> \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#D#}\<close> \<open>D \<in> simple_clss (atm_of ` I)\<close>
     using theory_model_found_or_conflict [OF cons fin] conf by auto
   then show ?thesis
-    using that unfolding true_annots_true_cls by auto
+    using that by (auto simp: true_annots_true_cls)
 qed
-
+thm image_mono subset_trans
 lemma theory_conflict_subset:
   assumes cons: \<open>consistent_interp I\<close> and 
            fin: \<open>finite I\<close> and
@@ -131,11 +130,12 @@ proof
                simple: \<open>(C \<in> simple_clss (atm_of ` \<eta>))\<close>
     using theory_conflict_assignment[OF cons' incons fin'] by auto
   then have H: \<open>atms_of C \<subseteq> atm_of ` I\<close>
-    using sub simple by (meson image_mono simple_clssE subset_trans)  
+    using subset_trans[of \<open>atms_of C\<close> \<open>atm_of ` \<eta>\<close> \<open>atm_of ` I\<close>] image_mono[of _ _ \<open>atm_of\<close>]  
+      simple_clssE[OF simple] sub by blast
   assume A: \<open>I \<Turnstile>\<^sub>\<T> P\<close>
   then show \<open>False\<close>
-    using cnot sub theory_model_sound[OF A tent H] cons consistent_CNot_not true_clss_mono_left 
-    by blast 
+    using cnot sub theory_model_sound[OF A tent H] cons 
+      consistent_CNot_not true_clss_mono_left by blast
 qed
 
 subsection \<open>Satisfiability for \<T>\<close>
@@ -143,9 +143,10 @@ text
 \<open>
   The definition \<open>satisfiable\<^sub>\<T>\<close> tells us that there exists an assignment \<open>I\<close> such that
     \<triangleright> We can propositionally satisfy the clauses
-    \<triangleright> Our \<T>-solver accepts the assignment (in other words, it is consistent)
-    \<triangleright> The assignment is propositionally consistent (in the sense of being well-formed)
-    \<triangleright> The assignment is total over \<open>N\<close>
+    \<triangleright> Our \<T>-solver accepts the assignment (in other words, it is \<T>-consistent)
+    \<triangleright> The assignment is propositionally consistent (in the sense of having no contradictory lits)
+    \<triangleright> The assignment is total over \<open>N\<close> (note that \<^term>\<open>satisfiable\<close> uses \<^term>\<open>total_over_m\<close> which
+      actually means that atoms(I) \<supseteq> atoms(N) and not (=))
 \<close>
 
 definition satisfiable\<^sub>\<T> :: \<open>'v clause set \<Rightarrow> bool\<close> where
@@ -194,6 +195,7 @@ proof
   qed
 qed
 
+text \<open>This is the contraposition of the previous lemma written down explicitly\<close>
 lemma satisfiable\<^sub>\<T>_is_satisfiable_with_lemmas: 
   assumes \<open>satisfiable\<^sub>\<T> (set_mset N)\<close>
   shows \<open>satisfiable (set_mset (N + simple_clss_theory N))\<close>
@@ -203,23 +205,24 @@ subsection \<open>Theory solvers\<close>
 text 
 \<open>
   The following definition is supposed to give a unified interface of \<T>_solver implementations
-  for both DPLL(\<T>) and CDCL(\<T>). Given a consistent trail it provides the following:
-    \<triangleright> When the \<T>_solver returns none on a total trail, we have \<T>-consistenty
-    \<triangleright> When the \<T>_solver returns some \<eta> on a potentially partial trail, \<eta> is \<T>-inconsistent and its
-      negation is a theory entailed clause.
-  For DPLL(\<T>) the distinction between None and Some is enough, while for CDCL(\<T>) the
+  for both naive DPLL(\<T>) and CDCL(\<T>). Given a consistent trail it provides the following:
+    \<triangleright> When the \<T>_solver returns \<^term>\<open>None\<close> on a total trail, we have \<T>-consistenty
+    \<triangleright> When the \<T>_solver returns \<^term>\<open>Some \<eta>\<close> on a potentially partial trail, \<eta> is \<T>-inconsistent 
+      and its negation is a theory entailed clause.
+  For DPLL(\<T>) the distinction between \<^term>\<open>None\<close> and \<^term>\<open>Some\<close> is enough, while for CDCL(\<T>) the
   clause obtained from \<eta> is the clause the solver learns in that case. Any decision procedure
   for consistency can simply choose \<eta> to be the entire trail to obtain a trivial learned clause.
-  Smaller explanations only improve the learned clause and the search.
+  We can also simply take the decisions. Smaller explanations only improve the learned clause and 
+  the search.
 
   NOTE:
   My old definition always used \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> for both
   branches. In fact, I can show that for the MIA solver this holds. However, we lose nothing by
-  weakening the definition for total trails. The MIA solver will still always find inconsistencies
+  weakening the definition to total trails. The MIA solver will still always find inconsistencies
   for any partial trail, changing the definition therefore simply admits more solvers than before.
-  I got this idea while thinking about QF_UF and potential issues with that theory. This removes
-  options of optimization (e.g. early stops, which MIA still supports) but is not that important
-  right now as we usually let the solver run to a total trail anyways.
+  I got this idea while thinking about QF_UF and incremental simplex and potential issues with that. 
+  This removes options of optimization (e.g. early stops, which MIA still supports) but is not that 
+  important right now as we usually let the solver run to a total trail anyways.
 
   TODO:
   The validity condition \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close> follows from the theory

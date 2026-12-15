@@ -238,5 +238,4 @@ definition F :: \<open>var mia_formula\<close> where
 
 value [code] \<open>map_option (\<lambda>(v, \<beta>). (v 0, [\<beta> 1, \<beta> 2])) (cdcl_mia Preprocess_Eqs [0] F)\<close>
 
-
 end

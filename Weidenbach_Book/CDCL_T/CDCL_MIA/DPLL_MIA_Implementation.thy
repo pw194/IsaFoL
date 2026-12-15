@@ -74,7 +74,7 @@ proof -
   have solver: \<open>dpll_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) N\<close>
     using mia_solver_correct N by simp
   have NN: \<open>N = N'\<close> and inv: \<open>dpll\<^sub>W_all_inv (dpll_mia.state\<^sub>\<T> II (toS' (M, N')))\<close>
-    using dpll_mia.DPLL_T_partial_wf_induct[OF refl refl init run solver] by blast+
+    using dpll_mia.dpll\<^sub>\<T>_partial_wf_induct[OF refl refl init run solver] by blast+
   show \<open>consistent_interp (set (map lit_of M))\<close>
     using inv by (auto simp: dpll\<^sub>W_all_inv_def lits_of_def) 
   show \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (clss_of N)\<close>
@@ -109,7 +109,7 @@ proof -
     using I_def N_def by (metis in_set_image_subsetD is_EQ_lit_def)
   have holds: \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close> and
        integral: \<open>wf_integral (of_rat_val v) I\<close>
-    using mia_model_correct[OF vals[symmetric] cons noEQ] I_def by auto
+    using mia_model_correct_some[OF vals[symmetric] cons noEQ] I_def by auto
   then have 1: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, set Is)\<close>
     using I_def II_def by auto
   have \<open>holds_cnf (of_rat_val v) \<beta> N\<close>

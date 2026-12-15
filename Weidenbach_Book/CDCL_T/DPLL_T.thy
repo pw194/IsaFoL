@@ -86,7 +86,8 @@ text
 \<open>
   We now want to show that a step of our \<^term>\<open>dpll\<^sub>\<T>\<close> transition system corresponds to a step in our
   \<^term>\<open>dpll\<^sub>W\<close> transition system, but where we consider the set of theory lemmas to be part of the
-  initial clause set, i.e., we consider the state extension via \<^term>\<open>state\<^sub>\<T>\<close>.
+  initial clause set, i.e., we consider the state extension via \<^term>\<open>state\<^sub>\<T>\<close>. This repairs the
+  invariants and enables the simulation idea.
 \<close>
 
 lemma dpll\<^sub>W_step_is_state\<^sub>\<T>_step: \<open>dpll\<^sub>W S S' \<Longrightarrow> dpll\<^sub>W (state\<^sub>\<T> S) (state\<^sub>\<T> S')\<close>
@@ -260,7 +261,7 @@ proof -
     by (rule dpll\<^sub>W_no_more_step_is_a_conclusive_state)
   show ?thesis
   proof (cases \<open>lits_of_l (trail S) \<Turnstile>\<^sub>\<T> P\<close>)
-    case True \<comment> \<open>Follows immediately by definition\<close>
+    case True
     then show ?thesis
       using concl by (auto simp: conclusive_dpll\<^sub>W_state_def conclusive_dpll\<^sub>\<T>_state_def)
   next
@@ -274,7 +275,7 @@ proof -
         using backtrack_split_snd_hd_decided[of \<open>trail S\<close>] split by auto
       then have \<open>dpll\<^sub>\<T> S (Propagated (- (lit_of L)) () # M, clauses S)\<close>
         by (rule backtrack\<^sub>\<T>[OF split _ False])
-      then show False using final by auto \<comment> \<open>Having a decision contradicts finality of the state\<close>
+      then show False using final by auto
     qed
     have cons: \<open>consistent_interp (lits_of_l (trail S))\<close>
       using inv by auto

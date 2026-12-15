@@ -31,7 +31,7 @@ lemma snd_do_dpll\<^sub>\<T>_step[simp]: \<open>snd (do_dpll\<^sub>\<T>_step \<T
 
 subsection \<open>The main loop\<close>
 text \<open>Other than \<^term>\<open>DPLL_tot\<close> we use a partial_function instead of a combination of a typedef, 
-      the function keyword and an explicit termination argument. This means we do not explicitly 
+      the function keyword, and an explicit termination argument. This means we do not explicitly 
       prove termination but rely on a well-foundedness argument and well-founded induction. This is
       because our typedef can not depend on a locale parameter.\<close>
 
@@ -124,7 +124,7 @@ proof -
     by auto
 qed 
 
-lemma DPLL_T_step_inv:
+lemma do_dpll\<^sub>\<T>_step_inv:
   assumes step: \<open>do_dpll\<^sub>\<T>_step \<T>_solver (Ms, N) = (Ms', N')\<close> and 
            inv: \<open>dpll\<^sub>W_all_inv (state\<^sub>\<T> (toS' (Ms, N)))\<close> and 
         solver: \<open>\<T>_solver_correct \<T>_solver N\<close>
@@ -193,7 +193,7 @@ proof -
     using atms_sub by auto
 qed
 
-lemma DPLL_T_step_stuck_conclusive:
+lemma do_dpll\<^sub>\<T>_step_stuck_conclusive:
   assumes stuck: \<open>do_dpll\<^sub>\<T>_step \<T>_solver (Ms, N) = (Ms, N)\<close> and 
             inv: \<open>dpll\<^sub>W_all_inv (state\<^sub>\<T> (toS' (Ms, N)))\<close> and 
          solver: \<open>\<T>_solver_correct \<T>_solver N\<close>
@@ -256,7 +256,7 @@ lemma dpll\<^sub>\<T>_is_wf:
   shows \<open>wf {(S', S). (toS' S', toS' S) \<in> {(T', T). dpll\<^sub>W_all_inv (state\<^sub>\<T> T) \<and> dpll\<^sub>\<T> T T'}}\<close>
   using wf_if_measure_f[OF wf_dpll\<^sub>\<T>, of \<open>toS'\<close>] by auto
 
-lemma DPLL_T_partial_wf_induct:
+lemma dpll\<^sub>\<T>_partial_wf_induct:
   assumes stateS: \<open>S = (Ms, N)\<close> and
           stateS': \<open>S'' = (Ms', N')\<close> and
           inv: \<open>dpll\<^sub>W_all_inv (state\<^sub>\<T> (toS' S))\<close> and
@@ -278,7 +278,7 @@ lemma DPLL_T_partial_wf_induct:
                                step: \<open>dpll\<^sub>\<T> (toS' S) (toS' S')\<close> and 
                               snd_N: \<open>snd S' = N\<close>
           using less.prems(1,2) solver
-          by (metis (mono_tags, lifting) prod.exhaust_sel snd_do_dpll\<^sub>\<T>_step DPLL_T_step_inv do_dpll\<^sub>\<T>_step_is_a_dpll\<^sub>\<T>_step)      
+          by (metis (mono_tags, lifting) prod.exhaust_sel snd_do_dpll\<^sub>\<T>_step do_dpll\<^sub>\<T>_step_inv do_dpll\<^sub>\<T>_step_is_a_dpll\<^sub>\<T>_step)      
         then have wf_step: \<open>(S', S) \<in> {(S', S). (toS' S', toS' S) \<in> {(T', T). dpll\<^sub>W_all_inv (state\<^sub>\<T> T) \<and> dpll\<^sub>\<T> T T'}}\<close>
           using less.prems(2) by auto \<comment> \<open>By previous lemmas we know the new state S' is smaller\<close>
         have H: \<open>dpll\<^sub>\<T>_partial \<T>_solver S' = S''\<close> \<comment> \<open>The new state ends up in the final state\<close>
@@ -301,9 +301,9 @@ proof -
        rt: \<open>dpll\<^sub>\<T>\<^sup>*\<^sup>* (toS' ([], N)) (toS' (M, N'))\<close> and
        NN: \<open>N = N'\<close> and
        inv: \<open>dpll\<^sub>W_all_inv (state\<^sub>\<T> (toS' (M, N')))\<close>
-    using DPLL_T_partial_wf_induct[OF _ _ inv\<^sub>0 run solver] by blast+
+    using dpll\<^sub>\<T>_partial_wf_induct[OF _ _ inv\<^sub>0 run solver] by blast+
   then have \<open>conclusive_dpll\<^sub>\<T>_state (toS' (M, N'))\<close>
-    using DPLL_T_step_stuck_conclusive solver by auto
+    using do_dpll\<^sub>\<T>_step_stuck_conclusive solver by auto
   then show ?thesis
     using dpll\<^sub>\<T>_conclusive_state_correct fixp rt NN inv
     by fastforce 
