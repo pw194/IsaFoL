@@ -251,7 +251,7 @@ next
     subgoal using S confl fd M2 M1 decomp \<open>L \<in> set C\<close> by (auto simp: cdcl\<^sub>W_restart_mset_state cdcl\<^sub>W_restart_mset_reduce_trail_to M2 c)
     done
 qed
-thm do_backtrack_step
+
 lemma do_backtrack_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> all_struct_inv\<^sub>\<T> S \<Longrightarrow> do_backtrack_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_backtrack_step S)\<close>
   by (simp add: cdcl_bnb_bj.backtrack cdcl_bnb_stgy.simps do_backtrack_step\<^sub>\<T> ocdcl\<^sub>W_o.bj)
 

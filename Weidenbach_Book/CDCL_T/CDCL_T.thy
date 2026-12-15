@@ -2,6 +2,14 @@ theory CDCL_T
   imports Theory_Intf CDCL_W_Bound
 begin
 
+section \<open>Abstract CDCL(\<T>)\<close>
+text 
+\<open>
+  This file offers a simple formalization of an abstract CDCL(\<T>) calculus. We use the existing
+  \<^file>\<open>CDCL_W_Bound.thy\<close> development which offers an abstraction of the simulation idea as performed
+  with DPLL, but on CDCL calculi. For this we swap to the more complex locale definitions of CDCL.
+\<close>
+
 locale conflict_driven_clause_learning\<^sub>\<T> =
   state\<^sub>W
     state_eq state
@@ -36,9 +44,17 @@ locale conflict_driven_clause_learning\<^sub>\<T> =
     P :: \<open>'p\<close>
 begin
 
+subsection \<open>Sublocale proofs\<close>
+text 
+\<open>
+  Our additional clauses are once again the theory lemmas. Unit in the weight slot is just an
+  artefact of the way \<^file>\<open>CDCL_W_Bound.thy\<close> is developed. We simply ignore the weight and make
+  our additional clauses be a static set, rather than something that changes with weights.
+\<close>
 definition theory_entailed_clauses :: \<open>'v clauses \<Rightarrow> unit \<Rightarrow> 'v clauses\<close> where
   \<open>theory_entailed_clauses N _ = simple_clss_theory N\<close>
 
+text \<open>I added this definition due to simplifier loops. Isabelle will not unfold it on its own.\<close>
 definition weight\<^sub>\<T> :: \<open>'st \<Rightarrow> unit\<close> where
   \<open>weight\<^sub>\<T> S = ()\<close>
 
@@ -87,8 +103,12 @@ sublocale conflict_driven_clause_learning_with_adding_init_clause_bound\<^sub>W_
   unfolding additional_info_def additional_info'_def
   by (auto split: prod.splits)
 
-(*----------------------------------------Proofs--------------------------------------------------*)
-
+subsection \<open>Useful lemmas\<close>
+text 
+\<open>
+  These lemmas were created while working on the soundness proofs that come after this section.
+  They are better understood in the context of the major proofs than individually.
+\<close>
 lemma abs_state_helper: \<open>abs_state (init_state N) = ([], N + simple_clss_theory N , {#}, None)\<close>
   by (auto simp: abs_state_def conflicting_clss_def theory_entailed_clauses_def)
 
@@ -173,6 +193,21 @@ proof -
     unfolding no_strange_atm_def full_bnb_stgy_init_clss[OF full] by auto
 qed
 
+subsection \<open>Soundness\<close>
+text
+\<open>
+  The goal was to reuse the already existing theorem in \<^file>\<open>CDCL_W_Bound.thy\<close>:
+  \<open>full_cdcl_bnb_final_state_conclusive\<close> already gives us everything we want. The goal was merely
+  to show its premises, that is:
+    \<triangleright> The \<^term>\<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv\<close> invariant holds for the extended initial 
+      state. Note that the extension for CDCL is called \<^term>\<open>abs_state\<close>
+    \<triangleright> The \<^term>\<open>cdcl_bnb_stgy_inv\<close> invariant holds for the plain initial state
+    \<triangleright> The \<^term>\<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init\<close> assumption holds for the
+      extended initial state
+  All of these lemmas are found in the previous subsection. Further we need the distinct assumption
+  because the CDCL invariants break for arbitrary clauses \<open>N\<close>. We need every clause to have no
+  duplicate literals to satisfy and preserve the invariants.
+\<close>
 theorem cdcl\<^sub>\<T>_final_state:
   assumes full: \<open>full cdcl_bnb_stgy (init_state N) T\<close> and 
           distinct: \<open>distinct_mset_mset N\<close>
@@ -206,9 +241,9 @@ proof -
     have check: \<open>lits_of_l (trail T) \<Turnstile>\<^sub>\<T> P\<close>
     proof (rule ccontr)
       assume incons: \<open>\<not> (lits_of_l (trail T) \<Turnstile>\<^sub>\<T> P )\<close>
-      then obtain C where conflict: \<open>trail T \<Turnstile>as CNot C\<close>
-      and ent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}\<close>
-      and simple: \<open>C \<in> simple_clss (atm_of ` lits_of_l (trail T))\<close>
+      then obtain C where conflict: \<open>trail T \<Turnstile>as CNot C\<close> and 
+                               ent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}\<close> and 
+                            simple: \<open>C \<in> simple_clss (atm_of ` lits_of_l (trail T))\<close>
         using theory_conflict_trail I2 by blast 
       have \<open>C \<in># simple_clss_theory N\<close>
         unfolding simple_clss_theory_def using simple_clss_mono[OF atms]
@@ -228,6 +263,7 @@ proof -
     using H by auto
 qed
 
+text \<open>Showing the same shape as for DPLL(\<T>)\<close>
 corollary
   assumes full: \<open>full cdcl_bnb_stgy (init_state N) T\<close> and 
       distinct: \<open>distinct_mset_mset N\<close>
@@ -246,6 +282,34 @@ next
     using cdcl\<^sub>\<T>_sound[OF full distinct] by auto
 qed
 
+subsection \<open>Termination\<close>
+text 
+\<open>
+  There was not yet any termination proof to be found in \<^file>\<open>CDCL_W_Bound.thy\<close>. The main idea is to
+  re-use an existing measure: \<^term>\<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure\<close> which is defined as
+  follows (more precisely we consider a lexicographic order on lists with three elements):
+
+    \<open>fun cdcl\<^sub>W_restart_measure where
+       cdcl\<^sub>W_restart_measure S =
+        [(3::nat) ^ (card (atms_of_mm (init_clss S))) - card (set_mset (learned_clss S)),
+          if conflicting S = None then 1 else 0,
+          if conflicting S = None then card (atms_of_mm (init_clss S)) - length (trail S)
+          else length (trail S)
+        ]\<close>
+
+  The proof proceeds by showing that any CDCL(\<T>) strategy step decreases the measure. That is:
+    1. If we have a conflict step, then it follows immediately by computation
+    2. If we have a theory conflict step, then it follows immediately by computation
+    3. If we have any of the following steps: propagate, decide, skip, resolve, backtrack,
+          we can show that we have a simulation step on the extended state and conclude via 
+          the lemma \<open>cdcl\<^sub>\<T>_restart_measure_decreasing\<close>. I use this lemma over 
+          the \<open>cdcl\<^sub>W_stgy_step_decreasing\<close> lemma as, while the latter requires less premises to
+          be shown, it does require our step to be a \<^term>\<open>cdcl\<^sub>W_stgy\<close> step. However, a 
+          \<^term>\<open>cdcl_bnb_stgy\<close> step does not give us that in general! Moreover, we require 
+          \<^term>\<open>no_smaller_propa\<close> on the plain and not the extended state, as the invariant does not
+          necessarily hold on a state extension! To use the latter lemma, I also had to prove that
+          we do not re-learn any clause from both our clauses \<open>N\<close> as well as our theory lemmas.
+\<close>
 lemma cdcl\<^sub>\<T>_stgy_no_relearned_clause:
   assumes cdcl: \<open>cdcl\<^sub>W_restart_mset.backtrack (abs_state S) T\<close> and
            inv: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S)\<close> and
@@ -362,11 +426,6 @@ next
       by (rule cdcl\<^sub>\<T>_restart_measure_decreasing[OF step\<^sub>W inv smaller])
 qed
 
-thm wf_lexn
-thm wf_less_than
-thm wf_inv_image
-thm wf_subset
-
 lemma wf_cdcl\<^sub>\<T>:
   \<open>wf {(T, S). cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state S) \<and> no_smaller_propa S \<and> cdcl_bnb_stgy S T}\<close>
 proof -
@@ -385,8 +444,18 @@ proof -
   qed
 qed
 
-lemma no_smaller_propa_update_conflicting: \<open>no_smaller_propa S \<Longrightarrow> no_smaller_propa (update_conflicting (Some C) (reduce_trail_wrt_clause C S))\<close>
-  using clauses_update_conflicting no_smaller_propa_def reduce_trail_wrt_clause_simps(4) 
+subsection \<open>No smaller propagations invariant\<close>
+text 
+\<open>
+  The main invariant I used for termination included \<^term>\<open>no_smaller_propa\<close>. Preservation for the
+  structural invariants were already provided by the existing developments. However, only a subset
+  of the necessary proofs to show that \<^term>\<open>no_smaller_propa\<close> is preserved by a \<^term>\<open>cdcl_bnb_stgy\<close>
+  step (for example, \<open>ocdcl\<^sub>W_no_smaller_propa\<close>). Here I show that indeed, the property remains
+  preserved for any step of our strategy. This will be important later on for the implementation.
+\<close>
+lemma no_smaller_propa_update_conflicting: \<open>no_smaller_propa S 
+    \<Longrightarrow> no_smaller_propa (update_conflicting (Some C) (reduce_trail_wrt_clause C S))\<close>
+      using clauses_update_conflicting no_smaller_propa_def reduce_trail_wrt_clause_simps(4) 
         trail_reduce_trail_wrt_clause_decomp trail_update_conflicting by metis
 
 lemma cdcl_bnb_stgy_no_smaller_propa:
