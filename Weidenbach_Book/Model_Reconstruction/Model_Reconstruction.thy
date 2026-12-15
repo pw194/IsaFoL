@@ -94,7 +94,7 @@ lemma resolved_atm_notin_resolved_clauses:
       dest!: multi_member_split[of L] multi_member_split[of "-L"] multi_member_split[of _ N])
   using assms
   apply (metis Un_iff distinct_mset_add_mset member_add_mset set_mset_union tautology_add_mset uminus_of_uminus_id) 
-  using assms by (metis add_mset_add_single is_mset_set_add member_add_mset tautology_add_mset union_iff)
+  using assms by (metis add_single_right_eq_add_mset[symmetric] is_mset_set_add member_add_mset tautology_add_mset union_iff)
 
 lemma resolved_atm_notin_resolved_clauses2:
   assumes 

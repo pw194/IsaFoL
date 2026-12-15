@@ -129,7 +129,7 @@ proof-
     using 2  unfolding interpr_composition_def by auto 
   then show ?thesis 
     using satN  unfolding interpr_composition_def
-    by (metis (no_types, lifting) add_mset_add_single add_mset_remove_trivial_If true_cls_mset_add_mset) 
+    by (metis (no_types, lifting) add_single_right_eq_add_mset[symmetric] add_mset_remove_trivial_If true_cls_mset_add_mset) 
 qed
 
 lemma globallyBlocked_redundancy:

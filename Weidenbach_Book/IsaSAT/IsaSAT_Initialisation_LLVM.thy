@@ -180,11 +180,13 @@ sepref_def hp_init_ACIDS0_code
   is \<open>uncurry hp_init_ACIDS0\<close>
   :: \<open>(arl64_assn atom_assn)\<^sup>k *\<^sub>a sint64_nat_assn\<^sup>k \<rightarrow>\<^sub>a hp_assn\<close>
   unfolding hp_init_ACIDS0_def
-    array_fold_custom_replicate op_list_replicate_def[symmetric]
+  apply (rewrite in \<open>(_, _, _, _, \<hole>)\<close> larray_fold_custom_replicate)
+  unfolding op_list_replicate_def[symmetric]
+    array_fold_custom_replicate
     atom.fold_option hp_assn_def
   apply (annot_unat_const \<open>TYPE(64)\<close>)
   by sepref
-
+      
 
 definition init_ACIDS0' :: \<open>_ \<Rightarrow> nat \<Rightarrow>  (nat multiset \<times> nat multiset \<times> (nat \<Rightarrow> nat)) nres\<close> where
   \<open>init_ACIDS0' \<A> n = init_ACIDS0 (mset \<A>) n\<close>

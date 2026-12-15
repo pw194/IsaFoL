@@ -2925,7 +2925,7 @@ proof -
        add_mset (La) (add_mset L'a (mset x - {#La, L'a#}))\<close>
     if \<open>La \<in> set x\<close> and \<open>L'a \<in> set x\<close> \<open>La \<noteq> L'a\<close> for x La L'a
     using that
-    by (metis add_mset_add_single diff_diff_add_mset in_multiset_in_set mset_add
+    by (metis add_single_right_eq_add_mset[symmetric] diff_diff_add_mset in_multiset_in_set mset_add
         remove1_mset_add_mset_If)
   have propagate_bt_l_preD:
     \<open> \<not>tautology (add_mset (- L) (add_mset L' (the (get_conflict_l S) - {#- L, L'#})))\<close>

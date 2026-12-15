@@ -1857,7 +1857,7 @@ next
         using cands C K undef_K_M by auto
       moreover {
         have \<open>K = L'\<close> if \<open>C = D\<close>
-          by (metis \<open>- L' \<notin> lits_of_l M\<close> add_mset_add_single clause.simps in_CNot_implies_uminus(2)
+          by (metis \<open>- L' \<notin> lits_of_l M\<close> add_single_right_eq_add_mset[symmetric] clause.simps in_CNot_implies_uminus(2)
               in_remove1_mset_neq multi_member_this no_L' that twl_clause.exhaust twl_clause.sel(1)
               union_iff watched)
         then have False if \<open>C = D\<close>
@@ -2197,7 +2197,7 @@ next
         using cands C by (auto simp: S)
       moreover {
         have \<open>C \<noteq> D\<close>
-          by (metis \<open>- L' \<notin> lits_of_l M\<close> add_mset_add_single clause.simps in_CNot_implies_uminus(2)
+          by (metis \<open>- L' \<notin> lits_of_l M\<close> add_single_right_eq_add_mset[symmetric] clause.simps in_CNot_implies_uminus(2)
               multi_member_this no_L' twl_clause.exhaust twl_clause.sel(1)
               union_iff watched)
       }

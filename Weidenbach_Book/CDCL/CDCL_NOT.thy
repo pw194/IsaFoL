@@ -970,10 +970,8 @@ proof -
     n \<ge> length (trail S)\<close> for n
     apply (auto simp: split: if_splits)
     unfolding nth_append
-    by (smt (z3) One_nat_def Suc_1
-      \<open>length (trail S) = card (atm_of ` lits_of_l (trail S))\<close> ex_map_conv
-      length_map length_rev linorder_not_le n_not_Suc_n nth_mem numeral_3_eq_3
-      numeral_eq_one_iff verit_eq_simplify(12))
+    by (cases \<open>n < card (atm_of ` lits_of_l (trail S))\<close>; cases \<open>is_decided (rev (trail S) ! n)\<close>;
+        auto simp: length_map length_rev map_nth)
 
   show ?thesis
     using 1 by (auto simp: in_dpll_mes_set_iff dest: H)

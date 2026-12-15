@@ -192,7 +192,7 @@ proof (induction rule: update_flip_watched.induct)
 next
   case (sls_broken_clause C S L WL)
   have [simp]: \<open>Ca \<in># sls2w_clss S - WL \<longleftrightarrow> Ca\<in># sls2w_clss S - add_mset C WL \<or> Ca = C\<close> for Ca
-    by (smt (verit, ccfv_threshold) Local_Search_Watch.invariant_flipping_def add_mset_add_single sls_broken_clause.prems
+    by (smt (verit, ccfv_threshold) Local_Search_Watch.invariant_flipping_def add_single_right_eq_add_mset[symmetric] sls_broken_clause.prems
         diff_diff_add_mset diff_le_mono2_mset diff_union_cancelL in_diffD in_remove1_msetI insert_DiffM
         insert_subset_eq_iff)
   have \<open>sls_invariant (fst S, add_mset (clause_of C) (clause_of `#remove1_mset C (sls2w_clss S) + Local_Search_Watch.sls_broken S))\<close>
@@ -246,7 +246,7 @@ next
   then show ?case
     by (smt (verit, ccfv_threshold) Groups.add_ac(2)
         Local_Search_Watch.invariant_flipping_def
-        add_mset_add_single add_mset_remove_trivial_If
+        add_single_right_eq_add_mset[symmetric] add_mset_remove_trivial_If
         clause_of.simps fst_conv image_mset_add_mset
         insert_subset_eq_iff prod.sel(2)
         rtranclp_sls_watch_invariant_update_flip_watched

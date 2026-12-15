@@ -1434,7 +1434,8 @@ proof -
           all_learned_lits_of_l_def get_learned_clss_l_def
           dest!: multi_member_split[of _ \<open>dom_m _\<close>]
           cong: )
-        apply (smt (verit, best) image_mset_cong2)+
+        apply (smt (verit) image_mset_cong2)
+        apply (smt (verit) image_mset_cong2)
         apply (metis in_clause_in_all_lits_of_m set_mset_mset)
         apply (metis all_lits_of_m_add_mset member_add_mset multi_member_split set_mset_mset)
         apply (smt (verit, best) image_mset_cong2)+
@@ -2532,7 +2533,7 @@ lemma deduplicate_binary_clauses_correctly_marked_remove1:
   deduplicate_binary_clauses_correctly_marked L xs0 (remove1_mset C xs) CS T\<close>
   apply (cases \<open>C \<in># xs\<close>)
   apply (auto simp: deduplicate_binary_clauses_correctly_marked_def dest!: multi_member_split)
-  apply (metis Multiset.diff_add add_mset_add_single in_diffD)+
+  apply (metis Multiset.diff_add add_single_right_eq_add_mset[symmetric] in_diffD)+
   done
 
 lemma fmdrop_eq_dom_m_iff: \<open>C \<in># dom_m N \<Longrightarrow> fmdrop C N = fmdrop C' N \<longleftrightarrow> C = C'\<close>
