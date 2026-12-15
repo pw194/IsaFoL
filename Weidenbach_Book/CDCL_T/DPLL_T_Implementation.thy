@@ -239,7 +239,7 @@ proof -
                      valid: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}\<close> and
                      simple: \<open>C \<in> simple_clss (atm_of ` lits_of_l Ms)\<close>
         using theory_conflict_trail[OF cons incons] by auto
-      have \<open>C \<in># simple_clss_theory (mset `# mset N)\<close>
+      have \<open>C \<in># simple_clss_theory (clss_of N)\<close>
         using valid simple total set_mset_simple_clss_theory by auto
       then show ?thesis
         using cnot no_dec tr by (auto simp: conclusive_dpll\<^sub>\<T>_state_def)

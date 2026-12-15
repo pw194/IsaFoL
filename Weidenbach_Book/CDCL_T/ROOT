@@ -12,10 +12,8 @@ session CDCL_MIA in "CDCL_MIA" = MIA_Tactic +
     CDCL_T
   theories
     CDCL_MIA_Atoms
-    CDCL_MIA_Interp  
+    CDCL_MIA_Interp
+    CDCL_MIA_Preprocessing
     CDCL_MIA_Implementation
-    CDCL_MIA_Implementation_Alt
-    CDCL_MIA_Implementation_New
+    DPLL_MIA_Implementation
     LocaleVersions
-  export_files (in "code/full_procedure") [3] "CDCL_MIA.CDCL_MIA_Implementation:code/**"
-  export_files (in "code/constraint_only") [3] "CDCL_MIA.CDCL_MIA_Implementation_Alt:code/**"

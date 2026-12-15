@@ -70,6 +70,9 @@ partial_function (tailrec) cdcl\<^sub>\<T>_partial where
   \<open>cdcl\<^sub>\<T>_partial \<T>_solver S =
   (let S' = do_cdcl\<^sub>\<T>_step \<T>_solver S in if S' = S then S else cdcl\<^sub>\<T>_partial \<T>_solver S')\<close>
 
+definition run_cdcl\<^sub>\<T>_partial where
+  \<open>run_cdcl\<^sub>\<T>_partial \<T>_solver N = cdcl\<^sub>\<T>_partial \<T>_solver ([], map remdups N, [], None)\<close>
+
 (*Locale proofs*)
 
 locale cdcl\<^sub>\<T>_impl =
@@ -147,13 +150,13 @@ proof (induction S rule: do_resolve_step.induct)
         get_maximum_level_map_convert list.simps(9))
   then have
     "resolve
-     (map convert (Propagated L C # M), mset `# mset N, mset `# mset U, Some (mset D))
-     (map convert M, mset `# mset N, mset `# mset U,
+     (map convert (Propagated L C # M), clss_of N, mset `# mset U, Some (mset D))
+     (map convert M, clss_of N, mset `# mset U,
        Some (((mset D - {#-L#}) \<union># (mset C - {#L#}))))"
   unfolding resolve.simps
   by (simp add: C D cdcl\<^sub>W_restart_mset_state)
   moreover have
-    "(map convert (Propagated L C # M), mset `# mset N, mset `# mset U, Some (mset D))
+    "(map convert (Propagated L C # M), clss_of N, mset `# mset U, Some (mset D))
      = toS (Propagated L C # M, N, U, Some D)"
     by auto
   moreover
@@ -164,7 +167,7 @@ proof (induction S rule: do_resolve_step.induct)
     then have "(mset C - {#L#}) \<union># (mset D - {#- L#}) =
       remdups_mset (mset C - {#L#} + (mset D - {#- L#}))"
       by (auto simp: distinct_mset_rempdups_union_mset)
-    then have "(map convert M, mset `# mset N, mset `# mset U,
+    then have "(map convert M, clss_of N, mset `# mset U,
     Some ((mset D - {#- L#}) \<union># (mset C - {#L#})))
     = toS (do_resolve_step (Propagated L C # M, N, U, Some D))"
     using \<open>- L \<in> set D\<close> M by (auto simp: ac_simps)
@@ -664,9 +667,9 @@ lemma init\<^sub>\<T>_inv\<^sub>\<T>:
   assumes \<open>\<forall>C \<in> set N. distinct C\<close> 
   shows \<open>inv\<^sub>\<T> ([], N, [], None)\<close>
 proof
-  have init: \<open>(toS ([], N, [], None)) = (init_state (mset `# mset N))\<close> 
+  have init: \<open>(toS ([], N, [], None)) = (init_state (clss_of N))\<close> 
     by (simp add: init_state.simps) 
-  have \<open>distinct_mset_mset (mset `# mset N)\<close> using assms
+  have \<open>distinct_mset_mset (clss_of N)\<close> using assms
     by (simp add: distinct_mset_set_distinct)
   then show \<open>all_struct_inv\<^sub>\<T> ([], N, [], None)\<close> using all_struct_inv_init init
     by auto 
@@ -679,13 +682,13 @@ theorem cdcl\<^sub>\<T>_partial_correct:
   assumes run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver ([], N, [], None) = S'\<close> and
          dist: \<open>\<forall>C \<in> set N. distinct C\<close> and
        solver: \<open>\<T>_solver_correct \<T>_solver N\<close>
-  shows \<open>(conflicting (toS S') = Some {#} \<and> unsatisfiable\<^sub>\<T> (set_mset (mset `# mset N))) \<or>
-         (conflicting (toS S') = None \<and> trail (toS S') \<Turnstile>asm mset `# mset N \<and>
-          lits_of_l (trail (toS S')) \<Turnstile>\<^sub>\<T> P \<and> satisfiable\<^sub>\<T> (set_mset (mset `# mset N)))\<close>
+  shows \<open>(conflicting (toS S') = Some {#} \<and> unsatisfiable\<^sub>\<T> (set_mset (clss_of N))) \<or>
+         (conflicting (toS S') = None \<and> trail (toS S') \<Turnstile>asm clss_of N \<and>
+          lits_of_l (trail (toS S')) \<Turnstile>\<^sub>\<T> P \<and> satisfiable\<^sub>\<T> (set_mset (clss_of N)))\<close>
 proof -
   obtain M' N' U' E' where state': \<open>S' = (M', N', U', E')\<close> by (cases S')
   have init_inv: \<open>inv\<^sub>\<T> ([], N, [], None)\<close> by (rule init\<^sub>\<T>_inv\<^sub>\<T>[OF dist])
-  have init: \<open>(toS ([], N, [], None)) = (init_state (mset `# mset N))\<close>
+  have init: \<open>(toS ([], N, [], None)) = (init_state (clss_of N))\<close>
     by (simp add: init_state.simps) 
   have fin: \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S' = S'\<close> and 
  step_star: \<open>cdcl_bnb_stgy\<^sup>*\<^sup>* (toS ([], N, [], None)) (toS S')\<close> and 
@@ -702,14 +705,45 @@ proof -
       using do_cdcl\<^sub>\<T>_step_no[OF struct'] fin by auto 
   have f: \<open>full cdcl_bnb_stgy (toS ([], N, [], None)) (toS S')\<close>
     using step_star no by (metis (mono_tags, lifting) no_step_full_iff_eq rtranclp_fullI) 
-  have d: \<open>distinct_mset_mset (mset `# mset N)\<close>
+  have d: \<open>distinct_mset_mset (clss_of N)\<close>
     by (simp add: dist distinct_mset_set_distinct) 
   show ?thesis using f cdcl\<^sub>\<T>_sound[OF _ d] using init by auto 
+qed
+
+lemma sat_remdups_iff: \<open>I \<Turnstile>sm clss_of N \<longleftrightarrow> I \<Turnstile>sm clss_of (map remdups N)\<close>
+  by auto
+
+lemma atms_of_mm_clss_of_remdups:
+  \<open>atms_of_mm (clss_of (map remdups N)) = atms_of_mm (clss_of N)\<close>
+  by (auto simp: atms_of_ms_def atms_of_def)
+
+lemma \<T>_solver_correct_remdups:
+  assumes \<open>\<T>_solver_correct \<T>_solver N\<close>
+  shows \<open>\<T>_solver_correct \<T>_solver (map remdups N)\<close>
+  using assms unfolding \<T>_solver_correct_def atms_of_mm_clss_of_remdups by auto
+
+corollary run_cdcl\<^sub>\<T>_partial_correct:
+  assumes run: \<open>run_cdcl\<^sub>\<T>_partial \<T>_solver N = S'\<close> and
+       solver: \<open>\<T>_solver_correct \<T>_solver N\<close>
+  shows \<open>(conflicting (toS S') = Some {#} \<and> unsatisfiable\<^sub>\<T> (set_mset (clss_of N))) \<or>
+         (conflicting (toS S') = None \<and> trail (toS S') \<Turnstile>asm (clss_of N) \<and>
+          lits_of_l (trail (toS S')) \<Turnstile>\<^sub>\<T> P \<and> satisfiable\<^sub>\<T> (set_mset (clss_of N)))\<close>
+proof -
+  have run_init: \<open>cdcl\<^sub>\<T>_partial \<T>_solver ([], map remdups N, [], None) = S'\<close>
+    using run by (auto simp: run_cdcl\<^sub>\<T>_partial_def)
+  have dist: \<open>\<forall>C \<in> set (map remdups N). distinct C\<close> by auto
+  have sat_t_iff: \<open>(satisfiable\<^sub>\<T> (set_mset (clss_of N))) \<longleftrightarrow> (satisfiable\<^sub>\<T> (set_mset (clss_of (map remdups N))))\<close> (is \<open>?A \<longleftrightarrow> ?B\<close>)
+    unfolding satisfiable\<^sub>\<T>_def using sat_remdups_iff atms_of_mm_clss_of_remdups by metis
+  show ?thesis
+    using cdcl\<^sub>\<T>_partial_correct[OF run_init dist \<T>_solver_correct_remdups[of \<T>_solver N]]
+    sat_remdups_iff sat_t_iff
+    using solver by (metis true_annots_true_cls) 
 qed
 
 end
 
 declare cdcl\<^sub>\<T>_partial.simps[code]
 export_code cdcl\<^sub>\<T>_partial in Haskell
+export_code run_cdcl\<^sub>\<T>_partial in Haskell
 
 end
