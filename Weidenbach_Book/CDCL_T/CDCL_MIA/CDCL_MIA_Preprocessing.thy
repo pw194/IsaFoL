@@ -257,19 +257,7 @@ lemma to_cnf_no_EQ: \<open>no_EQ F \<Longrightarrow> no_EQ_clauses (to_cnf F)\<c
    by (induction F; auto simp: no_EQ_clauses_cnf_disj no_EQ_clauses_foldr no_EQ_clauses_conat is_EQ_lit_def) 
 
 lemma to_cnf_remdups_correct: \<open>holds_cnf v \<beta> (map remdups (to_cnf F)) \<longleftrightarrow> holds_cnf v \<beta> (to_cnf F)\<close>
-proof (induction F)
-  case (Conj x)
-  then show ?case by (simp add: holds_cnf_def)
-next
-  case (Disj x)
-  then show ?case by (simp add: holds_cnf_def)
-next
-  case (Lit x1a x2a)
-  then show ?case by auto
-next
-  case (BVar x1a x2a)
-  then show ?case by auto
-qed
+  by (induction F; simp add: holds_cnf_def)
 
 subsubsection \<open>Literals on trail to constraints\<close>
 
@@ -362,7 +350,13 @@ lemma no_EQ_preprocess_formula_atom:
   using assms no_EQ_preprocess_formula
   by (fastforce simp: atms_of_ms_def atms_of_def is_EQ_lit_def)
 
-lemma preprocess_formula_correct: \<open>(\<forall>x \<in> I. v x \<in> \<int>) \<Longrightarrow> sat_mf_struct v \<beta> F \<longleftrightarrow> holds_cnf v \<beta> (preprocess_formula I F)\<close>
+lemma no_EQ_preprocess_trail:
+  assumes \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of (preprocess_formula (int_vars_set II) F))\<close>
+  shows \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
+  using assms
+  by (meson image_subset_iff is_EQ_lit_def no_EQ_preprocess_formula_atom)
+
+lemma preprocess_formula_correct: \<open>wf_integral v I \<Longrightarrow> sat_mf_struct v \<beta> F \<longleftrightarrow> holds_cnf v \<beta> (preprocess_formula I F)\<close>
   by (metis preprocess_formula_def remove_equalities_correct sat_tighten_mf to_cnf_correct)
 
 subsection \<open>The \<T>_solver\<close>
@@ -373,27 +367,6 @@ definition mia_\<T>_solver :: \<open>'c :: lira_solver_config \<Rightarrow> int_
 definition mia_\<T>_solver\<^sub>C :: \<open>'c :: lira_solver_config \<Rightarrow> int_vars \<Rightarrow> var mia_atom literal list \<Rightarrow> var mia_atom literal list option\<close> where
   \<open>mia_\<T>_solver\<^sub>C c Is Ms = (if Option.is_none (mia_\<T>_solver c Is Ms) then Some Ms else None)\<close>
 
-lemma holds_bool_lit_from_list:
-  assumes \<open>consistent_interp (set Ms)\<close> and \<open>L \<in> set Ms\<close> and \<open>\<not> is_arith_lit L\<close>
-  shows \<open>holds_lit v (\<lambda>b. Pos (BoolAtom b) \<in> set Ms) L\<close>
-  using assms
-  by (cases L) (auto simp: consistent_interp_def is_arith_lit_def is_arith_atom_def split: mia_atom.splits)
-
-lemma mia_solver_unsat_incons:
-  assumes noEQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close> and
-          unsat: \<open>mixed_cs_solver c (constraint_list_of Ms) Is = None\<close>
-  shows \<open>\<not> theory_consistency_mia (set Ms) (int_vars_set Is)\<close>
-proof
-  assume \<open>theory_consistency_mia (set Ms) (int_vars_set Is)\<close>
-  then obtain w \<beta> where integral: \<open>wf_integral w (int_vars_set Is)\<close> and
-                        holds: \<open>\<forall>L \<in> set Ms. holds_lit w \<beta> L\<close>
-    by (auto simp: theory_consistency_mia_def)
-  have \<open>w \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s (set (constraint_list_of Ms), int_vars_set Is)\<close>
-    using constraint_list_of_correct[OF noEQ] holds integral by auto
-  then show False
-    using mixed_cs_solver_unsat(2)[OF unsat] by blast
-qed
-
 definition bool_val :: \<open>var mia_atom literal list \<Rightarrow> (var \<Rightarrow> bool)\<close> where
   \<open>bool_val Ms b \<longleftrightarrow> Pos (BoolAtom b) \<in> set Ms\<close>
 
@@ -401,50 +374,91 @@ definition mia_model :: \<open>'c :: lira_solver_config \<Rightarrow> int_vars \
     ((nat \<Rightarrow> rat) \<times> (var \<Rightarrow> bool)) option\<close> where
   \<open>mia_model c II Ms = map_option (\<lambda>v. (v, bool_val Ms)) (mia_\<T>_solver c II Ms)\<close>
 
-lemma mia_solver_model:
-  assumes sol: \<open>mixed_cs_solver c (constraint_list_of Ms) Is = Some v\<close>
-    and cons: \<open>consistent_interp (set Ms)\<close>
-    and no_EQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
-  shows \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) (\<lambda>b. Pos (BoolAtom b) \<in> set Ms) L\<close>
-    and \<open>wf_integral (of_rat_val v) (int_vars_set Is)\<close>
+lemma holds_bool_lit_from_list:
+  assumes \<open>consistent_interp (set Ms)\<close> and 
+          \<open>L \<in> set Ms\<close> and 
+          \<open>\<not> is_arith_lit L\<close>
+  shows \<open>holds_lit v (bool_val Ms) L\<close>
+  using assms
+  by (cases L) (auto simp: bool_val_def consistent_interp_def is_arith_lit_def is_arith_atom_def 
+                split: mia_atom.splits)
+
+lemma mia_\<T>_solver_sound:
+  assumes some: \<open>mia_\<T>_solver c II Ms = Some v\<close> and
+          cons: \<open>consistent_interp (set Ms)\<close> and
+         no_EQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
+        shows \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and
+              \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) (bool_val Ms) L\<close>
 proof -
-  have rmcs: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s (set (constraint_list_of Ms), int_vars_set Is)\<close>
-    using mixed_cs_solver_sat(2) sol by blast
-  then show \<open>wf_integral (of_rat_val v) (int_vars_set Is)\<close>
+  have \<open>(mixed_cs_solver c (constraint_list_of Ms) II) = Some v\<close>
+    using some by (auto simp: mia_\<T>_solver_def)
+  then have rmcs: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s (set (constraint_list_of Ms), int_vars_set II)\<close>
+    using mixed_cs_solver_sat(2)[of c \<open>(constraint_list_of Ms)\<close> II v] by auto
+  then show \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close>
     by auto
   have arith: \<open>\<forall>L \<in> set Ms. is_arith_lit L \<longrightarrow> holds_lit (of_rat_val v) \<beta> L\<close> for \<beta>
     using constraint_list_of_correct[OF no_EQ] rmcs by auto
-  show \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) (\<lambda>b. Pos (BoolAtom b) \<in> set Ms) L\<close>
-    using arith holds_bool_lit_from_list[OF cons] by blast
+  show \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) (bool_val Ms) L\<close>
+    using arith holds_bool_lit_from_list[OF cons] by auto
 qed
 
-lemma mia_model_correct_some:
-  assumes model: \<open>mia_model c II Ms = Some (v, \<beta>)\<close> and
-          cons: \<open>consistent_interp (set Ms)\<close> and
-          noEQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
-  shows \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close> and
-        \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close>
-proof -
-  obtain w where sol: \<open>mixed_cs_solver c (constraint_list_of Ms) II = Some w\<close> and
-                 vw: \<open>v = w\<close> and
-                 \<beta>: \<open>\<beta> = (\<lambda>b. Pos (BoolAtom b) \<in> set Ms)\<close>
-    using model by (auto simp: mia_model_def mia_\<T>_solver_def bool_val_def[abs_def])
-  show \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close> and
-       \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close>
-    using mia_solver_model[OF sol cons noEQ] vw \<beta> by auto
+lemma mia_\<T>_solver_complete:
+  assumes none: \<open>mia_\<T>_solver c II Ms = None\<close> and 
+         no_EQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
+  shows \<open>\<not> theory_consistency_mia (set Ms) (int_vars_set II)\<close>
+proof
+  assume \<open>theory_consistency_mia (set Ms) (int_vars_set II)\<close>
+  then obtain w \<beta> where integral: \<open>wf_integral w (int_vars_set II)\<close> and
+                        holds: \<open>\<forall>L \<in> set Ms. holds_lit w \<beta> L\<close>
+    by (auto simp: theory_consistency_mia_def)
+  have \<open>w \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s (set (constraint_list_of Ms), int_vars_set II)\<close>
+    using constraint_list_of_correct[OF no_EQ] holds integral by auto
+  then show False
+     using mixed_cs_solver_unsat(2)[OF none[unfolded mia_\<T>_solver_def]] by auto
 qed
 
-lemma mia_model_correct_none:
-  assumes no_model: \<open>mia_model c II Ms = None\<close> and 
-              noEQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
-            shows \<open>\<not> theory_consistency_mia (set Ms) (int_vars_set II)\<close>
-proof -
-  have \<open>mixed_cs_solver c (constraint_list_of Ms) II = None\<close>
-    using assms unfolding mia_model_def
-    by (metis None_eq_map_option_iff mia_\<T>_solver_def) 
-  then show ?thesis
-    using noEQ mia_solver_unsat_incons
-    by auto 
+lemma mia_solver_correct: \<open>theory_context.\<T>_solver_correct theory_entails_clauses_mia theory_consistency_mia 
+  (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) (preprocess_formula (int_vars_set II) F)\<close>
+proof (intro theory_context.\<T>_solver_correctI[OF theory_context_mia])
+  fix Ms
+  assume cons: \<open>consistent_interp (set Ms)\<close> and 
+         atms: \<open>atm_of ` set Ms = atms_of_mm (clss_of (preprocess_formula (int_vars_set II) F))\<close> and
+         none: \<open>mia_\<T>_solver\<^sub>C c II Ms = None\<close>
+  define \<beta> where \<open>\<beta> = bool_val Ms\<close>
+  then obtain v where some: \<open>mia_\<T>_solver c II Ms = Some v\<close>
+    using none unfolding mia_\<T>_solver\<^sub>C_def by fastforce 
+  then have integral: \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and
+            all: \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close>
+    using mia_\<T>_solver_sound[OF some cons] \<beta>_def no_EQ_preprocess_trail[of Ms II F] 
+          atms by auto
+  show \<open>theory_consistency_mia (set Ms) (int_vars_set II)\<close>
+    using integral all theory_consistency_mia_def[of \<open>set Ms\<close> \<open>int_vars_set II\<close>] by auto 
+next
+next
+  fix Ms \<eta>
+  assume cons: \<open>consistent_interp (set Ms)\<close> and
+         atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of (preprocess_formula (int_vars_set II) F))\<close> and
+         some\<^sub>C: \<open>mia_\<T>_solver\<^sub>C c II Ms = Some \<eta>\<close>
+  then have none: \<open>mia_\<T>_solver c II Ms = None\<close>
+    by (metis Option.is_none_def mia_\<T>_solver\<^sub>C_def option.simps(3)) 
+  then have sub: \<open>set \<eta> \<subseteq> set Ms\<close> (is \<open>?A\<close>)
+    using some\<^sub>C by (metis is_none_simps(1) mia_\<T>_solver\<^sub>C_def option.inject set_eq_subset) 
+  have inc: \<open>\<not> theory_consistency_mia (set \<eta>) (int_vars_set II)\<close> (is \<open>?B\<close>)
+    using mia_\<T>_solver_complete[OF none] no_EQ_preprocess_trail[of Ms II F]
+          atms some\<^sub>C by (metis mia_\<T>_solver\<^sub>C_def option.inject option.simps(2))
+  have tent: \<open>theory_entails_clauses_mia (int_vars_set II) {#mset (remdups (map uminus \<eta>))#}\<close> (is \<open>?C\<close>)
+    using theory_inconsistent_negation_valid[OF inc] by auto 
+  show \<open>?A \<and> ?B \<and> ?C\<close>
+    using sub inc tent by auto
 qed
+
+subsection \<open>Models\<close>
+
+lemma mia_model_sound_iff[simp]:
+  \<open>(mia_\<T>_solver c II Ms = Some v) \<longleftrightarrow> (mia_model c II Ms = Some (v, bool_val Ms))\<close>
+  unfolding mia_model_def mia_\<T>_solver_def by auto
+
+lemma mia_model_complete_iff[simp]: \<open>(mia_\<T>_solver c II Ms = None) \<longleftrightarrow> (mia_model c II Ms = None)\<close>
+  unfolding mia_model_def mia_\<T>_solver_def by auto
 
 end

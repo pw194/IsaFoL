@@ -157,6 +157,13 @@ text
   theorem that links to the MIA decision procedure.
 \<close>
 
+lemma theory_context_mia: \<open>theory_context theory_entails_clauses_mia theory_consistency_mia P\<close>
+  apply unfold_locales
+  subgoal for I N using ax1 by auto
+  subgoal for I using ax2 by auto
+  subgoal for I N using ax3 by auto
+  done
+
 locale theory_mia =
   fixes P :: mia_context
 begin
