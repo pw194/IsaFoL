@@ -47,9 +47,12 @@ begin
 subsection \<open>Sublocale proofs\<close>
 text 
 \<open>
-  Our additional clauses are once again the theory lemmas. Unit in the weight slot is just an
-  artefact of the way \<^file>\<open>CDCL_W_Bound.thy\<close> is developed. We simply ignore the weight and make
-  our additional clauses be a static set, rather than something that changes with weights.
+  The locales of \<^file>\<open>CDCL_W_Bound.thy\<close> express an abstract CDCL calculus that allows to use clauses
+  that are entailed by some external reason (in our case, the theory) and also lazily identify
+  these conflicts. The function \<open>\<lambda>N _. simple_clss_theory N\<close> provides the computation of the set
+  of extra clauses. Here, these clauses are simply our theory lemmas. Moreover, the set is static,
+  where the interface of the calculus would allow us to change it depending on some weight, which
+  I omitted.
 \<close>
 definition theory_entailed_clauses :: \<open>'v clauses \<Rightarrow> unit \<Rightarrow> 'v clauses\<close> where
   \<open>theory_entailed_clauses N _ = simple_clss_theory N\<close>
@@ -103,12 +106,54 @@ sublocale conflict_driven_clause_learning_with_adding_init_clause_bound\<^sub>W_
   unfolding additional_info_def additional_info'_def
   by (auto split: prod.splits)
 
-subsection \<open>Useful lemmas\<close>
+subsection \<open>Invariants\<close>
 text 
 \<open>
-  These lemmas were created while working on the soundness proofs that come after this section.
-  They are better understood in the context of the major proofs than individually.
+  Different to DPLL(\<T>) where we had \<open>dpll\<^sub>w_all_inv\<close> as our only invariant, in CDCL we can express
+  many different additional invariants. The following are three of them that I required to state
+  the subsequent lemmas and theorems that come after it.
+
+\<^term>\<open>cdcl\<^sub>W_all_struct_inv\<close> defined on \<^term>\<open>abs_state\<close>\<open>
+  \<triangleright> no_strange_atm S:    
+    All atoms are in the set of clauses
+  
+  \<triangleright> cdcl\<^sub>W_M_level_inv S: 
+    The trail is consistent and contains no duplicates
+  
+  \<triangleright> (\<forall>s \<in># learned_clss S. \<not>tautology s):
+    We did not learn a tautology
+
+  \<triangleright> distinct_cdcl\<^sub>W_state S:
+    There is no duplicate literal within any clause / the formula (or anywhere else)
+  
+  \<triangleright> cdcl\<^sub>W_conflicting S:
+    The conflict is a clause falsified by the trail and every reason clause is unit 
+    wrt. the trail older than the literal
+  
+  \<triangleright> all_decomposition_implies_m (clauses S) (get_all_ann_decomposition (trail S)):
+    Every non-decision literal in M is a logical consequence of the previous decisions and N
+  
+  \<triangleright> cdcl\<^sub>W_learned_clause S:
+    A conflicting clause is entailed by our clauses and all reasons are part of our clauses
 \<close>
+
+\<^term>\<open>cdcl_bnb_stgy_inv\<close> defined on the abstract state \<^typ>\<open>'st\<close>
+\<open>
+  \<triangleright> conflict_is_false_with_level S:
+    At least one literal of the current level is involved in the conflict
+
+  \<triangleright> no_smaller_confl S
+    No conflict with below some decision (conflicts as early as possible)
+\<close>
+
+\<^term>\<open>cdcl\<^sub>W_learned_clauses_entailed_by_init\<close> defined on the abstract state \<^typ>\<open>'st\<close>
+\<open>
+  \<triangleright> init_clss S \<Turnstile>psm learned_clss S
+    The learned clause is always entailed by the initial clause set, 
+    which in our case contains the lemmas
+\<close>
+\<close>
+
 lemma abs_state_helper: \<open>abs_state (init_state N) = ([], N + simple_clss_theory N , {#}, None)\<close>
   by (auto simp: abs_state_def conflicting_clss_def theory_entailed_clauses_def)
 
@@ -131,6 +176,41 @@ lemma bnb_stgy_inv_init: \<open>cdcl_bnb_stgy_inv (init_state N)\<close>
 
 lemma learned_clauses_entailed_init: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init (abs_state (init_state N))\<close>
   by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init_def)
+
+subsection \<open>The CDCL(\<T>) rules\<close>
+text 
+\<open>
+  The two main predicates of interest are as follows:
+
+  inductive cdcl_bnb :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> for S :: 'st where
+  cdcl_conflict: \<open>conflict S S' \<Longrightarrow> cdcl_bnb S S'\<close> |
+  cdcl_propagate: \<open>propagate S S' \<Longrightarrow> cdcl_bnb S S'\<close> |
+  cdcl_conflict_opt: \<open>conflict_opt S S' \<Longrightarrow> cdcl_bnb S S'\<close> |
+  cdcl_other': \<open>ocdcl\<^sub>W_o S S' \<Longrightarrow> cdcl_bnb S S'\<close>
+
+  inductive cdcl_bnb_stgy :: \<open>'st \<Rightarrow> 'st \<Rightarrow> bool\<close> for S :: 'st where
+  cdcl_bnb_conflict: \<open>conflict S S' \<Longrightarrow> cdcl_bnb_stgy S S'\<close> |
+  cdcl_bnb_propagate: \<open>propagate S S' \<Longrightarrow> cdcl_bnb_stgy S S'\<close> |
+  cdcl_bnb_conflict_opt: \<open>conflict_opt S S' \<Longrightarrow> cdcl_bnb_stgy S S'\<close> |
+  cdcl_bnb_other': \<open>ocdcl\<^sub>W_o S S' \<Longrightarrow> no_confl_prop_impr S \<Longrightarrow> cdcl_bnb_stgy S S'\<close>
+
+  The first does not define any strategy, so rule applications can be performed in any order.
+  The second one does define a strategy. We are preferring conflicts and propagations equally over
+  decisions and the conflict analysis rules. Do note that a theory conflict is not restricting the
+  calculus to perform decisions! We can identify them lazily, at any point (if the conflict slot is
+  empty). This means however, that we might find conflicts that only contain "old" literals from
+  previous decision levels. For this reason we cut back the trail for now, in order to restore the
+  invariants and perform conflict analysis as usual. As a last remark, every strategy step is 
+  obviously a non strategy step, which is also used below.
+\<close>
+
+
+subsection \<open>Helper lemmas\<close>
+text 
+\<open>
+  These lemmas were created while working on the soundness proofs that come after this section.
+  They are better understood in the context of the major proofs than individually.
+\<close>
 
 lemma partial_model_satisfiable\<^sub>\<T>:
   assumes sat: \<open>trail T \<Turnstile>asm N\<close> and
@@ -204,8 +284,8 @@ text
     \<triangleright> The \<^term>\<open>cdcl_bnb_stgy_inv\<close> invariant holds for the plain initial state
     \<triangleright> The \<^term>\<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init\<close> assumption holds for the
       extended initial state
-  All of these lemmas are found in the previous subsection. Further we need the distinct assumption
-  because the CDCL invariants break for arbitrary clauses \<open>N\<close>. We need every clause to have no
+  All of these lemmas are found in the previous subsections. Further we need the distinct assumption
+  because the CDCL invariants break for arbitrary clauses. We need every clause to have no
   duplicate literals to satisfy and preserve the invariants.
 \<close>
 theorem cdcl\<^sub>\<T>_final_state:

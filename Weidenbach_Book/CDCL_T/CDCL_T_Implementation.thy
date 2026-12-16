@@ -2,8 +2,34 @@ theory CDCL_T_Implementation
   imports CDCL_T CDCL.CDCL_W_Implementation
 begin
 
+section \<open>Simple Implementation of CDCL(\<T>)\<close>
+text \<open>We reuse most functions from \<^file>\<open>../CDCL/CDCL_W_Implementation.thy\<close>\<close>
+
+text 
+\<open>
+  Our concrete state is simply the 4-tuple of CDCL_W, (M, N, U, E) where
+    \<triangleright> M is the trail
+    \<triangleright> N are the initial clauses, also called irredundant clauses
+    \<triangleright> U are the learned clauses, also called redundant clauses
+    \<triangleright> E is the conflict position, which at any given point either holds \<^term>\<open>None\<close> if
+      no conflict is present, or \<^term>\<open>Some C\<close> if we do have a conflicting clause to be analyzed
+\<close>
 type_synonym 'v cdcl\<^sub>\<T>_state = \<open>'v cdcl\<^sub>W_restart_state_inv_st\<close>
 
+
+subsection \<open>Theory conflict implementation\<close>
+text 
+\<open>
+  We reuse existing functions for decide, propagate, backjump and so on. The only operation that
+  CDCL(\<T>) supports which isn't present yet is the implementation of the conflict_opt rule.
+  This is implemented in two parts. 
+    1. We ask our theory solver about the consistency of the current trail
+    2. In case we obtain a theory lemma, we cut back the trail to the smallest sub-trail 
+       that still falsifies the clause.
+  Later we need to show that the implementation matches with the abstract conflict_opt trail 
+  reduction, in order to also show that the concrete do_conflict_opt_step corresponds to an
+  abstract step in the calculus.
+\<close>
 fun cut_trail_wrt_clause_impl where
   \<open>cut_trail_wrt_clause_impl C [] = []\<close> |
   \<open>cut_trail_wrt_clause_impl C (Decided L # M) = (if -L \<in> C then (Decided L # M) else cut_trail_wrt_clause_impl C M)\<close> |
@@ -18,18 +44,15 @@ definition do_conflict_opt_step :: \<open>('v literal list \<Rightarrow> 'v lite
                             None \<Rightarrow> S)
     | S \<Rightarrow> S)\<close>
 
-(*I set the weight and additional information to unit (the weight must be forced to unit
-  anyways, due to how I set up the locale)*)
-definition state\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state \<Rightarrow>
-    ('v, 'v clause) ann_lits \<times> 'v clauses \<times> 'v clauses \<times> 'v clause option \<times> unit \<times> unit\<close> where
-  \<open>state\<^sub>\<T> S = (trail S, init_clss S, learned_clss S, conflicting S, (), ())\<close>
+subsection \<open>The step function\<close>
 
-(*Main functions*)
+text \<open>TODO: Right now we only ask the theory after finding a total trail. I can play around with this\<close>
 definition do_cdcl\<^sub>\<T>_step where
   \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = 
     do_if_not_equal [do_conflict_step, do_propagate_step, do_skip_step, do_resolve_step,
     do_backtrack_step, do_decide_step, do_conflict_opt_step \<T>_solver] S\<close>
 
+text \<open>We once again show that our initial clauses are not altered with any step\<close>
 lemma snd_do_conflict_step: \<open>raw_init_clss (do_conflict_step S) = (raw_init_clss S)\<close>
   by (cases S; auto simp: do_conflict_step_def split: prod.splits option.splits)
 
@@ -66,14 +89,58 @@ proof -
           snd_do_resolve_step snd_do_backtrack_step snd_do_decide_step snd_do_conflict_opt_step)
 qed
 
+subsection \<open>The main loop\<close>
 partial_function (tailrec) cdcl\<^sub>\<T>_partial where
   \<open>cdcl\<^sub>\<T>_partial \<T>_solver S =
   (let S' = do_cdcl\<^sub>\<T>_step \<T>_solver S in if S' = S then S else cdcl\<^sub>\<T>_partial \<T>_solver S')\<close>
 
+text \<open>I declare this wrapper to de-duplicate clauses in it. This shifts the proof obligations, such
+  that in the top-level file I can simply call this without having to adjust the preprocessing\<close>
 definition run_cdcl\<^sub>\<T>_partial where
   \<open>run_cdcl\<^sub>\<T>_partial \<T>_solver N = cdcl\<^sub>\<T>_partial \<T>_solver ([], map remdups N, [], None)\<close>
 
-(*Locale proofs*)
+declare cdcl\<^sub>\<T>_partial.simps[code]
+
+subsection \<open>The main lemmas\<close>
+text 
+\<open>
+  The path to the main theorem contains several steps:
+    1. The step implementation corresponds to an abstract step. This is done by proving it for 
+       every concrete step function 
+    2. A fixpoint of any of the concrete step functions means that we can not apply the abstract
+       rule as well
+    3. Any reachable state that satisfies the invariant reaches a fixpoint
+    4. The main soundness theorem
+\<close>
+
+subsubsection \<open>Sublocale proof\<close>
+text
+\<open>
+  The definition \<open>state\<^sub>\<T>\<close> below us different than from the development of DPLL(\<T>). Here,
+  \<open>state\<^sub>\<T>\<close> stands for the 
+
+    state :: \<open>'st \<Rightarrow> ('v, 'v clause) ann_lits \<times> 'v clauses \<times> 
+                'v clauses \<times> 'v clause option \<times> 'a \<times> 'b\<close>   
+
+  function which, given some abstract state S, should map S to the canonical representation
+
+    (M, N, U, E, W, ...) where 
+      \<triangleright> M is our trail
+      \<triangleright> N are the initial clauses
+      \<triangleright> U are the learned clauses
+      \<triangleright> E is the conflict position
+      \<triangleright> W is a weight and
+      \<triangleright> ... indicates additional information that we can encode
+
+  Since I couldn't think of any additional information, I chose unit () for it. 
+  The choice of weight is more interesting, as we could theoretically plug in our \<open>P\<close>
+  here. Since \<open>P\<close> is computed from an input formula \<open>F\<close> however, and does not add anything to the
+  later implementation in code, but merely for the proofs, I decided to not include it and also
+  choose unit for the weight.
+\<close>
+definition state\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state \<Rightarrow>
+    ('v, 'v clause) ann_lits \<times> 'v clauses \<times> 'v clauses \<times> 'v clause option \<times> unit \<times> unit\<close> where
+  \<open>state\<^sub>\<T> S = (trail S, init_clss S, learned_clss S, conflicting S, (), ())\<close>
 
 locale cdcl\<^sub>\<T>_impl =
   theory_context theory_entails_clauses theory_consistency P
@@ -115,7 +182,9 @@ abbreviation inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rig
 
 abbreviation stgy_step\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
   \<open>stgy_step\<^sub>\<T> S T \<equiv> cdcl_bnb_stgy (toS S) (toS T)\<close>
+(*------------------------------------------------------------------------------------------------*)
 
+subsubsection \<open>Concrete steps are abstract steps\<close>
 lemma do_conflict_step\<^sub>_stgy\<^sub>\<T>: \<open>do_conflict_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_conflict_step S)\<close>
   by (simp add: cdcl_bnb_stgy.simps do_conflict_step)
 
@@ -368,6 +437,8 @@ lemma do_cdcl\<^sub>\<T>_step_stgy:
       do_resolve_step_stgy\<^sub>\<T> do_conflict_opt_step_stgy\<^sub>\<T> do_backtrack_step_stgy\<^sub>\<T>
       do_decide_step_stgy\<^sub>\<T> do_conflict_step_no_step do_propagate_step_no_step
       cdcl_bnb_stgy.intros ocdcl\<^sub>W_o.intros)
+
+subsubsection \<open>Concrete fixpoints are abstract fixpoints\<close>
 
 lemma do_skip_step_no_absI: \<open>no_step skip (toS S) \<Longrightarrow> no_step skip (abs_state (toS S))\<close>
   unfolding skip.simps 
@@ -678,6 +749,8 @@ next
   unfolding no_smaller_propa_def by (simp add: trail.simps) 
 qed
 
+subsubsection \<open>Soundness\<close>
+
 theorem cdcl\<^sub>\<T>_partial_correct:
   assumes run: \<open>cdcl\<^sub>\<T>_partial \<T>_solver ([], N, [], None) = S'\<close> and
          dist: \<open>\<forall>C \<in> set N. distinct C\<close> and
@@ -742,7 +815,7 @@ qed
 
 end
 
-declare cdcl\<^sub>\<T>_partial.simps[code]
+(*Code gen test for partial function*)
 export_code cdcl\<^sub>\<T>_partial in Haskell
 export_code run_cdcl\<^sub>\<T>_partial in Haskell
 
