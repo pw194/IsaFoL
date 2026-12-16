@@ -14,7 +14,7 @@ definition dpll_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<
                          (M, _) = (dpll\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c II) ([], N));
                           Ms = map lit_of M 
                             in (if \<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms 
-                                then mia_model c II Ms else None))\<close>
+                                then mia_\<T>_solver c II Ms else None))\<close>
 
 subsection \<open>Final theorems\<close>
 lemma final_trail:
@@ -54,9 +54,8 @@ proof -
   have sat: \<open>\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms\<close>
     using assms run unfolding dpll_mia_def N_def II_def I_def Ms_def
     by (auto simp: Let_def split: if_splits prod.splits)
-  have model: \<open>mia_model c II Ms = Some (v, \<beta>)\<close>
+  have model: \<open>mia_\<T>_solver c II Ms = Some (v, \<beta>)\<close>
     using assms run II_def I_def Ms_def N_def sat unfolding dpll_mia_def by auto
-  then have bv: \<open>\<beta> = bool_val Ms\<close> unfolding mia_model_def by auto
   have atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> and
        cons: \<open>consistent_interp (set Ms)\<close>
     using final_trail[of N II F c M N'] I_def Ms_def N_def run by blast+
@@ -64,7 +63,7 @@ proof -
     using no_EQ_preprocess_trail[of Ms] atms using I_def N_def by auto 
   have holds: \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close> and
        integral: \<open>wf_integral (of_rat_val v) I\<close>
-    using mia_\<T>_solver_sound[OF _ cons no_EQ, of c II v] model bv by (auto simp add: I_def)
+    using mia_\<T>_solver_sound[OF _ cons no_EQ, of c II v] model by (auto simp add: I_def)
   then have 1: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, set Is)\<close>
     using I_def II_def by auto
   have \<open>holds_cnf (of_rat_val v) \<beta> N\<close>
@@ -103,40 +102,7 @@ proof -
       using final_trail[of N II F c M N'] I_def Ms_def N_def run by blast+
     then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close>
       using no_EQ_preprocess_trail[of Ms] atms using I_def N_def by auto 
-    have dis: \<open>\<not>(\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms) \<or> mia_model c II Ms = None\<close>
-      using run assms II_def I_def N_def Ms_def unfolding dpll_mia_def
-      by (auto simp: Let_def split: if_splits prod.splits)
-    then show \<open>False\<close>
-    proof (elim disjE)
-      assume \<open>\<not> (\<forall>C\<in>set N. \<exists>L\<in>set C. L \<in> set Ms)\<close>
-      then show ?thesis
-        sorry
-    next
-      assume \<open>mia_model c II Ms = None\<close>
-      then have \<open>mia_\<T>_solver c II Ms = None\<close>
-        by auto
-      then have \<open>\<not> theory_consistency_mia (set Ms) (int_vars_set II)\<close>
-        using mia_\<T>_solver_complete[of c II Ms] no_EQ by auto
-      then show ?thesis
-        sorry
-    qed
-  qed
-qed
-
-(*
-  proof
-    assume \<open>\<exists>v \<beta>. sat_mf v Is \<beta> F\<close>
-    then obtain v \<beta> where sat: \<open>sat_mf v Is \<beta> F\<close>
-      by auto
-    then have clauses: \<open>holds_cnf v \<beta> N\<close>
-      unfolding sat_mf_def N_def
-      using II_def I_def by (metis int_vars_set_of_list preprocess_formula_correct satisfies_real_mixed_constraints.simps)
-    have integral: \<open>wf_integral v I\<close>
-      using sat by (auto simp: sat_mf_def I_def II_def)
-    have sat_t: \<open>dpll_mia.satisfiable\<^sub>\<T> II (set_mset (clss_of N))\<close>
-      unfolding theory_mia.satisfiable\<^sub>\<T>_iff_model II_def using integral clauses
-        by (intro exI[of _ v] exI[of _ \<beta>]) (auto simp: holds_cnf_def I_def II_def)
-    have dis: \<open>\<not>(\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms) \<or> mia_model c II Ms = None\<close>
+    have dis: \<open>\<not>(\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms) \<or> mia_\<T>_solver c II Ms = None\<close>
       using run assms II_def I_def N_def Ms_def unfolding dpll_mia_def
       by (auto simp: Let_def split: if_splits prod.splits)
     have cons: \<open>consistent_interp (set Ms)\<close>
@@ -146,28 +112,21 @@ qed
       unfolding N_def using mia_solver_correct by (simp add: I_def)
     have model: \<open>(M \<Turnstile>asm (clss_of N) \<and> theory_consistency_mia (lits_of_l M) I)\<close>
       using dpll_mia.dpll\<^sub>\<T>_partial_correct[OF run solver] using II_def I_def sat_t by auto
-    show \<open>False\<close>
-      using dis proof (elim disjE)
+    with dis show \<open>False\<close>
+    proof (elim disjE)
       assume \<open>\<not> (\<forall>C\<in>set N. \<exists>L\<in>set C. L \<in> set Ms)\<close>
-      then show \<open>False\<close> using model Ms_def
+      then show ?thesis
+        using model Ms_def
         by (simp add: true_annots_true_cls true_clss_def true_cls_def lits_of_def; blast)
     next
-      have found: \<open>mia_\<T>_solver c II Ms \<noteq> None\<close>
-          proof (rule ccontr)
-      assume A: \<open>\<not> mia_\<T>_solver c II Ms \<noteq> None\<close>
-      have \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close> unfolding Ms_def N_def using atms no_EQ_preprocess_formula_atom
-        using I_def Ms_def N_def by (metis image_subset_iff is_EQ_lit_def)
-      then have \<open>\<not> (theory_consistency_mia (lits_of_l M) I)\<close>
-        using mia_solver_unsat_incons I_def II_def
-        using II_def Ms_def A by (metis mia_\<T>_solver_def set_lit_of_is_lits_of_l)
-      then show \<open>False\<close> using model by auto
-    qed
-      assume \<open>mia_model c II Ms = None\<close>
-      then show \<open>False\<close> using found by (simp add: mia_model_def)
+      assume \<open>mia_\<T>_solver c II Ms = None\<close>
+      then have \<open>\<not> theory_consistency_mia (set Ms) (int_vars_set II)\<close>
+        using mia_\<T>_solver_complete[of c II Ms] no_EQ by auto
+      then show ?thesis
+        using model Ms_def I_def by (metis set_lit_of_is_lits_of_l) 
     qed
   qed
 qed
-*)
 
 subsection \<open>Code gen test\<close>
 (*Code gen test*)

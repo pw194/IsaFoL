@@ -5,51 +5,6 @@ begin
 interpretation cdcl_mia: cdcl\<^sub>\<T>_impl theory_entails_clauses_mia theory_consistency_mia \<open>int_vars_set Is\<close> for Is
   using ax1 ax2 ax3 by unfold_locales
 
-lemma mia_solver_correct: \<open>cdcl_mia.\<T>_solver_correct Is (mia_\<T>_solver\<^sub>C c Is) (preprocess_formula (int_vars_set Is) F)\<close>
-proof (intro cdcl_mia.\<T>_solver_correctI)
-  fix Ms
-  assume cons: \<open>consistent_interp (set Ms)\<close> and 
-         atms: \<open>atm_of ` set Ms = atms_of_mm (clss_of (preprocess_formula (int_vars_set Is) F))\<close> and
-         none: \<open>mia_\<T>_solver\<^sub>C c Is Ms = None\<close>
-  define \<beta> where \<open>\<beta> = (\<lambda> b. Pos (BoolAtom b) \<in> set Ms)\<close>
-  then have some: \<open>mia_\<T>_solver c Is Ms \<noteq> None\<close>
-    using none by (metis is_none_code(2) is_none_simps(1) mia_\<T>_solver\<^sub>C_def) 
-  then have \<open>mixed_cs_solver c (constraint_list_of Ms) Is \<noteq> None\<close>
-    by (auto simp: mia_\<T>_solver_def)
-  then obtain v where mcs:  \<open>v \<Turnstile>\<^sub>m\<^sub>c\<^sub>s (set (constraint_list_of Ms), int_vars_set Is)\<close> 
-                 and rmcs: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s (set (constraint_list_of Ms), int_vars_set Is)\<close>
-    using mixed_cs_solver_sat by blast 
-  then have integral: \<open>wf_integral (of_rat_val v) (int_vars_set Is)\<close>
-      by auto 
-  have \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close> using atms no_EQ_preprocess_formula_atom
-    by (metis imageI is_EQ_lit_def) 
-  then have H: \<open>\<And>\<beta>. (\<forall>L \<in> set Ms. is_arith_lit L \<longrightarrow> holds_lit (of_rat_val v) \<beta> L)\<close>
-    using constraint_list_of_correct
-    using rmcs satisfies_real_mixed_constraints.simps by blast 
-  have \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close>
-      using H \<beta>_def cons holds_bool_lit_from_list by blast 
-    then show \<open>theory_consistency_mia (set Ms) (int_vars_set Is)\<close>
-      unfolding theory_consistency_mia_def using integral by auto 
-next
-  fix Ms \<eta>
-  assume cons: \<open>consistent_interp (set Ms)\<close> and
-         atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of (preprocess_formula (int_vars_set Is) F))\<close> and
-         some\<^sub>C: \<open>mia_\<T>_solver\<^sub>C c Is Ms = Some \<eta>\<close>
-  then have none: \<open>mia_\<T>_solver c Is Ms = None\<close>
-    by (metis Option.is_none_def mia_\<T>_solver\<^sub>C_def option.simps(3)) 
-  then have sub: \<open>set \<eta> \<subseteq> set Ms\<close> (is \<open>?A\<close>)
-    using some\<^sub>C by (metis is_none_simps(1) mia_\<T>_solver\<^sub>C_def option.inject set_eq_subset) 
-  have no_eqs: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close> using atms no_EQ_preprocess_formula_atom
-    by (metis imageI is_EQ_lit_def subset_iff) 
-  have inc: \<open>\<not> theory_consistency_mia (set \<eta>) (int_vars_set Is)\<close> (is \<open>?B\<close>)
-    using mia_solver_unsat_incons[OF no_eqs, of c Is]
-    using none some\<^sub>C by (metis is_none_code(1) mia_\<T>_solver\<^sub>C_def mia_\<T>_solver_def option.inject) 
-  have tent: \<open>theory_entails_clauses_mia (int_vars_set Is) {#mset (remdups (map uminus \<eta>))#}\<close> (is \<open>?C\<close>)
-    using theory_inconsistent_negation_valid[OF inc] by auto 
-  show \<open>?A \<and> ?B \<and> ?C\<close>
-    using sub inc tent by auto
-qed
-
 (*Compared to dpll we can use the conflict component to do the SAT / UNSAT check!*)
 definition cdcl_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
   \<open>cdcl_mia c Is F = (let II = int_vars_of_list Is;
@@ -58,7 +13,7 @@ definition cdcl_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<
                           (let (M, _, _, E) = (run_cdcl\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c II) N);
                           Ms = map lit_of M
                             in (case E of 
-                                  None \<Rightarrow> mia_model c II Ms | 
+                                  None \<Rightarrow> mia_\<T>_solver c II Ms | 
                                   Some _ \<Rightarrow> None)))\<close>
 
 subsection \<open>Final theorems\<close>
@@ -115,18 +70,17 @@ proof -
   define Ms where \<open>Ms = map lit_of M\<close>
   have no_conf: \<open>E = None\<close> using assms run II_def I_def N_def not_None_eq unfolding cdcl_mia_def
     by fastforce
-  have vals: \<open>Some (v, \<beta>) = mia_model c II Ms\<close>
+  have vals: \<open>Some (v, \<beta>) = mia_\<T>_solver c II Ms\<close>
     using II_def I_def not_None_eq assms run N_def Ms_def unfolding cdcl_mia_def
       by (metis (no_types, lifting) option.case(1) option.simps(5) split_conv) 
   have atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> and
        cons: \<open>consistent_interp (set Ms)\<close>
     using final_trail[of N II F c M N'] I_def Ms_def N_def run by blast+
-  then have noEQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close>
-    using no_EQ_preprocess_formula_atom
-    using I_def N_def by (metis in_set_image_subsetD is_EQ_lit_def)
+  then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close>
+      using no_EQ_preprocess_trail[of Ms] atms using I_def N_def by auto 
   have holds: \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close> and
        integral: \<open>wf_integral (of_rat_val v) I\<close>
-    using mia_model_correct_some[OF vals[symmetric] cons noEQ] I_def by auto
+    using mia_\<T>_solver_sound[OF vals[symmetric] cons no_EQ] I_def by auto
   then have 1: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, set Is)\<close>
     using I_def II_def by auto
   have solver: \<open>cdcl_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) N\<close>
@@ -167,9 +121,8 @@ proof
   have atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> and
        cons: \<open>consistent_interp (set Ms)\<close>
     using final_trail[of N II F c M N'] I_def Ms_def N_def run by blast+
-  then have noEQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close>
-    using no_EQ_preprocess_formula_atom
-    using I_def N_def by (metis in_set_image_subsetD is_EQ_lit_def)
+  then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close>
+    using no_EQ_preprocess_trail[of Ms] atms using I_def N_def by auto 
   have dist: \<open>\<forall>C \<in> set (map remdups N). distinct C\<close> by (simp add: N_def)
   have solver: \<open>cdcl_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) N\<close>
     using mia_solver_correct by (auto simp: N_def I_def)
@@ -186,7 +139,7 @@ proof
       using sat_t cdcl_mia.run_cdcl\<^sub>\<T>_partial_correct[OF run solver] by auto
   next
     case False
-    then have vals: \<open>mia_model c II Ms = None\<close>
+    then have vals: \<open>mia_\<T>_solver c II Ms = None\<close>
       using assms unfolding cdcl_mia_def
       using II_def I_def Ms_def N_def run by auto 
     have none: \<open>E = None\<close> using False by auto 
@@ -196,7 +149,7 @@ proof
       using cdcl_mia.run_cdcl\<^sub>\<T>_partial_correct[OF run solver] I_def by fastforce 
     have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
       by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)
-    then show ?thesis using mia_model_correct_none[OF vals noEQ]
+    then show ?thesis using mia_\<T>_solver_complete[OF vals no_EQ]
       using H I_def by auto
   qed
 qed
