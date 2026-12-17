@@ -458,4 +458,55 @@ next
     using sub inc tent by auto
 qed
 
+(*Tseitin experiment*)
+definition emit_conj :: \<open>nat mia_atom literal \<Rightarrow> nat mia_atom literal list \<Rightarrow> (nat mia_atom literal list list)\<close> where
+  \<open>emit_conj L Ls = (L # (map uminus Ls)) # [[L', -L]. L' \<leftarrow> Ls]\<close>
+
+definition emit_disj :: \<open>nat mia_atom literal \<Rightarrow> nat mia_atom literal list \<Rightarrow> (nat mia_atom literal list list)\<close> where
+  \<open>emit_disj L Ls = (-L # Ls) # [[-L', L]. L' \<leftarrow> Ls]\<close>
+
+fun tseitin :: \<open>nat \<Rightarrow> nat mia_formula \<Rightarrow> (nat mia_atom literal list list) \<Rightarrow> nat \<times> (nat mia_atom literal) \<times> (nat mia_atom literal list list)\<close> and 
+     tseitin_list :: \<open>nat \<Rightarrow> nat mia_formula list \<Rightarrow> (nat mia_atom literal list) \<Rightarrow> (nat mia_atom literal list list) \<Rightarrow> nat \<times> (nat mia_atom literal list) \<times> (nat mia_atom literal list list)\<close>
+where
+  \<open>tseitin n (Lit b c) acc = (n, lit_of_arith_atom b c, acc)\<close> |
+  \<open>tseitin n (BVar b x) acc = (n, lit_of_bool_atom b x, acc)\<close> |
+  \<open>tseitin n (Conj FS) acc = (let (m, lits, acc') = tseitin_list n FS [] acc; fresh = Pos (BoolAtom m) in (m+1, fresh, (emit_conj fresh lits)@acc'))\<close> |
+  \<open>tseitin n (Disj FS) acc = (let (m, lits, acc') = tseitin_list n FS [] acc; fresh = Pos (BoolAtom m) in (m+1, fresh, (emit_disj fresh lits)@acc'))\<close> |
+
+  \<open>tseitin_list n [] Ls acc = (n, Ls, acc)\<close> | 
+  \<open>tseitin_list n (F#Fs) Ls acc = (let (m, lit, acc') = tseitin n F acc in tseitin_list m Fs (lit#Ls) acc')\<close>
+
+(*
+lemma decide_mia_formula_main_sat:
+  "decide_mia_formula_main c Is bm cm ks fs = Some (w, \<beta>) \<Longrightarrow> cm_inv (int_vars_set Is) cm ks \<Longrightarrow> \<forall> f \<in> set fs. wf_kf (int_vars_set Is) f \<Longrightarrow>
+    of_rat_val w \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, int_vars_set Is) \<and> sat_bm \<beta> bm \<and> sat_cm (of_rat_val w) cm \<and>
+    (\<forall> f \<in> set fs. sat_kf (of_rat_val w) \<beta> f)"
+  "decide_mia_formula_disj c Is bm cm ks gs fs = Some (w, \<beta>) \<Longrightarrow> cm_inv (int_vars_set Is) cm ks \<Longrightarrow> \<forall> f \<in> set (gs @ fs). wf_kf (int_vars_set Is) f \<Longrightarrow>
+    of_rat_val w \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, int_vars_set Is) \<and> sat_bm \<beta> bm \<and> sat_cm (of_rat_val w) cm \<and>
+    (\<exists> g \<in> set gs. sat_kf (of_rat_val w) \<beta> g) \<and> (\<forall> f \<in> set fs. sat_kf (of_rat_val w) \<beta> f)"
+proof (induct c Is bm cm ks fs and c Is bm cm ks gs fs rule: decide_mia_formula_main_decide_mia_formula_disj.induct)
+*)
+
+lemma tseitin_counter_mono:
+  \<open>tseitin n F acc = (m, L, acc') \<Longrightarrow> n \<le> m\<close>
+  \<open>tseitin_list n Fs Ls acc = (m, Ls', acc') \<Longrightarrow> n \<le> m\<close>
+proof(induction n F acc and n Fs Ls acc arbitrary: m L acc' and m Ls' acc' rule: tseitin_tseitin_list.induct)
+  oops
+  
+
+fun tseitin_conj where
+  \<open>tseitin_conj n [] acc = acc\<close> |
+  \<open>tseitin_conj n (F#Fs) acc = (let (m, lit, acc') = tseitin n F acc in tseitin_conj m Fs ([lit]#acc'))\<close>
+
+definition tseitin_to_cnf  where
+  \<open>tseitin_to_cnf n F = (case F of
+       Conj FS \<Rightarrow> tseitin_conj n FS []
+     | Disj FS \<Rightarrow> (let (_, Ls, acc) = tseitin_list n FS [] [] in Ls # acc)
+     | _ \<Rightarrow> (let (_, L, acc) = tseitin n F [] in [L] # acc))\<close>
+
+definition F_test :: \<open>nat mia_formula\<close> where
+  \<open>F_test = Conj [BVar True 0, Disj [BVar True 1, Conj [BVar True 2, BVar True 3]]]\<close>
+
+value \<open>tseitin_to_cnf 4 F_test\<close>
+
 end

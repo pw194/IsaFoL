@@ -11,9 +11,6 @@ text
 \<close>
 datatype 'b mia_atom = ArithAtom \<open>constraint\<close> | BoolAtom 'b
 
-text \<open>P = Is, where Is is the set of variables that are constrained to \<int>\<close>
-type_synonym mia_context = \<open>(var set)\<close>
-
 definition lit_of_arith_atom :: \<open>bool \<Rightarrow> constraint \<Rightarrow> 'b mia_atom literal\<close> where
   \<open>lit_of_arith_atom b c = (case b of False \<Rightarrow> Neg (ArithAtom c) | True \<Rightarrow> Pos (ArithAtom c))\<close>
 
@@ -85,5 +82,12 @@ lemma lit_to_mf_simps[simp]:
 
 lemma lit_to_mf_correct: \<open>holds_lit v \<beta> L \<longleftrightarrow> sat_mf_struct v \<beta> (lit_to_mf L)\<close>
   by (cases L; auto simp: lit_to_mf_def split: mia_atom.splits)
+
+subsection \<open>Integral Constraint\<close>
+text \<open>Since we require this constraint a lot for the mixed formulas, I will use an abbreviation
+      so that we do not have to unfold definitions about it all the time, and also do not nest
+      definitions too deeply.\<close>
+abbreviation wf_integral :: \<open>(nat \<Rightarrow> real) \<Rightarrow> var set \<Rightarrow> bool\<close> where
+  \<open>wf_integral v Is \<equiv> (\<forall>x \<in> Is. v x \<in> \<int>)\<close>
 
 end

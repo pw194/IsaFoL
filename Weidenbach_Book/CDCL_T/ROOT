@@ -13,6 +13,7 @@ session CDCL_MIA in "CDCL_MIA" = MIA_Tactic +
   theories
     CDCL_MIA_Atoms
     CDCL_MIA_Interp
+    CDCL_MIA_Interp_Abs
     CDCL_MIA_Preprocessing
     CDCL_MIA_Implementation
     DPLL_MIA_Implementation

@@ -9,12 +9,8 @@ text
   This gives us the correctness of abstract our abstract calculi, instantiated with \<T> = MIA.
 \<close>
 
-subsection \<open>Integral constraint\<close>
-text \<open>Since we require this constraint a lot for the mixed formulas, I will use an abbreviation
-      so that we do not have to unfold definitions about it all the time, and also do not nest
-      definitions too deeply.\<close>
-abbreviation wf_integral :: \<open>(nat \<Rightarrow> real) \<Rightarrow> var set \<Rightarrow> bool\<close> where
-  \<open>wf_integral v Is \<equiv> (\<forall>x \<in> Is. v x \<in> \<int>)\<close>
+text \<open>This interpretation uses P = Is, where Is is the set of variables that are constrained to \<int>\<close>
+type_synonym mia_context = \<open>(var set)\<close>
 
 subsection \<open>Consistency and entailment\<close>
 text \<open>This is our \<open>I \<Turnstile>\<^sub>\<T> P\<close>. It models asking the \<T>_solver for the consistency of
