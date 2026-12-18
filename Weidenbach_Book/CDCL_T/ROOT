@@ -17,4 +17,5 @@ session CDCL_MIA in "CDCL_MIA" = MIA_Tactic +
     CDCL_MIA_Preprocessing
     CDCL_MIA_Implementation
     DPLL_MIA_Implementation
+    CDCL_MIA_Abstraction
     LocaleVersions

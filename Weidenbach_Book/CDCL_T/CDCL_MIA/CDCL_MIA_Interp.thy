@@ -145,7 +145,7 @@ proof -
     using H2 H3 H4 by blast 
 qed
 
-subsection \<open> Interpretation and Soundness\<close>
+subsection \<open>Interpretation and Soundness\<close>
 text 
 \<open>
   We can now establish an equivalence between the notion of abstract theory satisfaction of 

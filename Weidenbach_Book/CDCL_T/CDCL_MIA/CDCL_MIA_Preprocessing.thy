@@ -459,6 +459,7 @@ next
 qed
 
 (*Tseitin experiment*)
+(*
 definition emit_conj :: \<open>nat mia_atom literal \<Rightarrow> nat mia_atom literal list \<Rightarrow> (nat mia_atom literal list list)\<close> where
   \<open>emit_conj L Ls = (L # (map uminus Ls)) # [[L', -L]. L' \<leftarrow> Ls]\<close>
 
@@ -508,5 +509,5 @@ definition F_test :: \<open>nat mia_formula\<close> where
   \<open>F_test = Conj [BVar True 0, Disj [BVar True 1, Conj [BVar True 2, BVar True 3]]]\<close>
 
 value \<open>tseitin_to_cnf 4 F_test\<close>
-
+*)
 end
