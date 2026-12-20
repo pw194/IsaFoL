@@ -27,17 +27,15 @@ definition rename_clauses :: \<open>('v \<Rightarrow> 'w) \<Rightarrow> 'v liter
 definition abstract :: \<open>'v literal list list \<Rightarrow> (nat literal list list \<times> ('v list))\<close> where
   \<open>abstract N = (let atms = atm_table N in (rename_clauses (index atms) N, atms))\<close>
 
-(*
-lemma test1:
-  assumes \<open>atms_of_s (set C) \<subseteq> set atms\<close>
-  shows \<open>rename_clause (nth atms) (rename_clause (index atms) C) = C\<close>
-  using assms sorry
+lemma rename_abstract:
+  assumes \<open>(N', atms) = abstract N\<close>
+  shows \<open>rename_clauses (nth atms) N' = N\<close>
+  sorry
 
-lemma test2:
-  assumes \<open>atms_of_mm (clss_of N) \<subseteq> set atms\<close>
-  shows \<open>rename_clauses (nth atms) (rename_clauses (index atms) N) = N\<close>
-  using assms sorry
-*)
+lemma inj_on_abstract:
+  assumes \<open>(N', atms) = abstract N\<close>
+  shows \<open>inj_on (nth atms) (atms_of_mm (clss_of N'))\<close>
+  sorry
 
 lemma atms_of_mm_renamed: \<open>\<phi> ` atms_of_mm (clss_of N) = atms_of_mm (clss_of (rename_clauses \<phi> N))\<close>
 proof

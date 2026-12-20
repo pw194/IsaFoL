@@ -62,36 +62,125 @@ qed
 theorem cdcl_decide_mia_formula_sat:
   assumes "cdcl_mia c Is F = Some (v, \<beta>)"
   shows "sat_mf (of_rat_val v) Is \<beta> F"
-  oops
-(*
 proof -
   define II where \<open>II = int_vars_of_list Is\<close>
   define I where \<open>I = int_vars_set II\<close>
-  obtain N atms where abs: \<open>abstract (preprocess_formula I F) = (N, atms)\<close>
+  obtain N atms where abs: \<open>(N, atms) = abstract (preprocess_formula I F)\<close>
     by (cases \<open>abstract (preprocess_formula I F)\<close>) auto
   obtain M N' U E where run: \<open>run_cdcl\<^sub>\<T>_partial (mia_\<T>_solver_abs\<^sub>C c II (nth atms)) N = (M, N', U, E)\<close>
     using assms using toS.cases by blast 
   define Ms where \<open>Ms = map lit_of M\<close>
-  have no_conf: \<open>E = None\<close> using abs assms run II_def I_def not_None_eq unfolding cdcl_mia_def
+  have no_conf: \<open>E = None\<close> using abs[symmetric] assms run II_def I_def not_None_eq unfolding cdcl_mia_def
     by fastforce
-  have vals: \<open>Some (v, \<beta>) = mia_\<T>_solver_abs c II (nth atms) Ms\<close>
+  have vals: \<open>mia_\<T>_solver_abs c II (nth atms) Ms = Some (v, \<beta>)\<close>
     using II_def I_def not_None_eq assms run abs Ms_def unfolding cdcl_mia_def
     by (metis (no_types, lifting) option.case(1) option.simps(5) split_conv)
-*)
+  have atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> and
+       cons: \<open>consistent_interp (set Ms)\<close>
+    using rename_abstract[OF abs] inj_on_abstract[OF abs] 
+          final_trail_abs[of \<open>(!) atms\<close> N II F c M N' U E]
+    using I_def Ms_def run by blast+ 
+  then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit (\<B>2\<T> (nth atms) L)\<close>
+      using no_EQ_renamed_trail rename_abstract[OF abs]
+      using I_def by metis 
+    have integral: \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and
+              all: \<open>\<forall>L\<in>set Ms. holds_lit (of_rat_val v) \<beta> (\<B>2\<T> ((!) atms) L)\<close>
+      using mia_\<T>_solver_abs_sound[OF vals] consistent_renamed_trail 
+        cons atms inj_on_abstract[OF abs] using no_EQ by blast+ 
+  then have 1: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, set Is)\<close>
+    using I_def II_def by auto
+  have solver: \<open>cdcl_mia_abs.\<T>_solver_correct II (nth atms) (mia_\<T>_solver_abs\<^sub>C c II (nth atms)) N\<close>
+    using rename_abstract[OF abs] inj_on_abstract[OF abs] mia_solver_abs_correct I_def by blast
+  have \<open>conflicting (toS (M, N', U, E)) = None\<close>
+    using raw_conflicting_conv raw_conflicting_noTrue_iff_toS no_conf by blast
+  then have asm: \<open>trail (toS (M, N', U, E)) \<Turnstile>asm clss_of N\<close>
+    using cdcl_mia_abs.run_cdcl\<^sub>\<T>_partial_correct[OF run solver] no_conf by auto
+  have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
+    by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)
+  then have sat: \<open>\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms\<close>
+    using asm by (auto simp: true_annots_true_cls true_clss_def true_cls_def)
+  then have sat_abs: \<open>\<forall>C \<in> set N. \<exists>L \<in> set C. holds_lit (of_rat_val v) \<beta> (\<B>2\<T> (nth atms) L)\<close>
+    using all by blast
+  then have holds_N: \<open>holds_cnf (of_rat_val v) \<beta> (rename_clauses (nth atms) N)\<close>
+    unfolding holds_cnf_def by (auto simp: rename_clauses_def rename_clause_def)
+  then have \<open>holds_cnf (of_rat_val v) \<beta> (preprocess_formula I F)\<close>
+    using rename_abstract[OF abs] by simp
+  then have 2: \<open>sat_mf_struct (of_rat_val v) \<beta> F\<close>
+    using preprocess_formula_correct integral I_def by auto
+  show ?thesis
+    using 1 2 by (auto simp: sat_mf_def)
+qed
 
 theorem cdcl_decide_mia_formula_unsat: 
   assumes "cdcl_mia c Is F = None"
   shows "\<nexists> v \<beta>. sat_mf v Is \<beta> F"
-  oops
+proof
+  define II where \<open>II = int_vars_of_list Is\<close>
+  define I where \<open>I = int_vars_set II\<close>
+  obtain N atms where abs: \<open>(N, atms) = abstract (preprocess_formula I F)\<close>
+    by (cases \<open>abstract (preprocess_formula I F)\<close>) auto
+  obtain M N' U E where run: \<open>run_cdcl\<^sub>\<T>_partial (mia_\<T>_solver_abs\<^sub>C c II (nth atms)) N = (M, N', U, E)\<close>
+    using assms using toS.cases by blast 
+  define Ms where \<open>Ms = map lit_of M\<close>
+  assume \<open>\<exists>v \<beta>. sat_mf v Is \<beta> F\<close>
+  then obtain v \<beta> where sat: \<open>sat_mf v Is \<beta> F\<close> by auto
+  then have \<open>holds_cnf v \<beta> (preprocess_formula I F)\<close>
+    unfolding sat_mf_def holds_cnf_def
+    using II_def I_def by (metis holds_cnf_def int_vars_set_of_list preprocess_formula_correct 
+          satisfies_real_mixed_constraints.simps) 
+  then have clauses: \<open>holds_cnf v \<beta> (rename_clauses (nth atms) N)\<close>
+    using rename_abstract[OF abs] by auto
+  have integral: \<open>wf_integral v I\<close>
+    using sat by (auto simp: sat_mf_def I_def II_def)
+  have atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> and
+       cons: \<open>consistent_interp (set Ms)\<close>
+    using rename_abstract[OF abs] inj_on_abstract[OF abs] 
+          final_trail_abs[of \<open>(!) atms\<close> N II F c M N' U E]
+    using I_def Ms_def run by blast+ 
+  then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit (\<B>2\<T> (nth atms) L)\<close>
+    using no_EQ_renamed_trail rename_abstract[OF abs]
+    using I_def by metis
+  have dist: \<open>\<forall>C \<in> set (map remdups N). distinct C\<close>
+    by auto 
+  have solver: \<open>cdcl_mia_abs.\<T>_solver_correct II (nth atms) (mia_\<T>_solver_abs\<^sub>C c II (nth atms)) N\<close>
+    using rename_abstract[OF abs] inj_on_abstract[OF abs] mia_solver_abs_correct I_def by blast
+  have models: \<open>\<forall>C \<in># (clss_of N). \<exists>L \<in># C. holds_lit v \<beta> (\<B>2\<T> (nth atms) L)\<close>
+    using clauses sorry
+  have sat_t: \<open>cdcl_mia_abs.satisfiable\<^sub>\<T> II (nth atms) (set_mset (clss_of N))\<close>
+    using theory_mia_abs.satisfiable\<^sub>\<T>_iff_model[of \<open>(Ctx (int_vars_set II) (nth atms))\<close>] integral
+          models I_def models by (auto; metis (no_types, lifting) image_set set_mset_mset) 
+  show \<open>False\<close> proof(cases \<open>E \<noteq> None\<close>)
+    case True
+    then have \<open>conflicting (toS (M, N', U, E)) \<noteq> None\<close>
+      using raw_conflicting_conv raw_conflicting_noTrue_iff_toS by blast 
+    then show ?thesis 
+      using sat_t cdcl_mia_abs.run_cdcl\<^sub>\<T>_partial_correct[OF run solver] by auto  
+  next
+ case False
+    then have vals: \<open>mia_\<T>_solver_abs c II (nth atms) Ms = None\<close>
+      using assms unfolding cdcl_mia_def
+      using II_def I_def Ms_def run
+      using abs by (metis (lifting) case_prod_conv option.case(1)) 
+    have none: \<open>E = None\<close> using False by auto 
+    then have \<open>conflicting (toS (M, N', U, E)) = None\<close> 
+      using raw_conflicting_conv raw_conflicting_noTrue_iff_toS by blast
+    then have H: \<open>theory_consistency_mia_abs (lits_of_l (trail (toS (M, N', U, E)))) (Ctx (int_vars_set II) ((!) atms))\<close>
+      using  cdcl_mia_abs.run_cdcl\<^sub>\<T>_partial_correct[OF run solver] I_def by fastforce
+    have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
+      by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)
+    then show ?thesis using mia_\<T>_solver_abs_complete[OF vals no_EQ]
+      using H I_def by auto
+  qed
+qed
 
 subsection \<open>Code gen test\<close>
 derive (eq) ceq literal
 derive (no) ccompare literal
-derive (dlist) set_impl literal
+derive (monad) set_impl literal
 
 derive (eq) ceq annotated_lit
 derive (no) ccompare annotated_lit
-derive (dlist) set_impl annotated_lit
+derive (monad) set_impl annotated_lit
 
 (*Code gen test*)
 definition cdcl_mia_export :: \<open>eq_preprocess \<Rightarrow> nat list \<Rightarrow> nat mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where

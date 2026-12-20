@@ -158,15 +158,15 @@ subsection \<open>Code gen test\<close>
 (*Code gen test*)
 derive (eq) ceq literal
 derive (no) ccompare literal
-derive (dlist) set_impl literal
+derive (monad) set_impl literal
 
 derive (eq) ceq mia_atom
 derive (no) ccompare mia_atom
-derive (dlist) set_impl mia_atom
+derive (monad) set_impl mia_atom
 
 derive (eq) ceq annotated_lit
 derive (no) ccompare annotated_lit
-derive (dlist) set_impl annotated_lit
+derive (monad) set_impl annotated_lit
 
 definition cdcl_mia_export :: \<open>eq_preprocess \<Rightarrow> nat list \<Rightarrow> nat mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
   \<open>cdcl_mia_export = cdcl_mia\<close>
