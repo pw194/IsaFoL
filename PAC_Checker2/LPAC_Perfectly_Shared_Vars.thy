@@ -167,7 +167,7 @@ definition nth_uint64 where
   \<open>nth_uint64 = (!)\<close>
 
 definition arl_get' :: \<open>'a::heap array_list \<Rightarrow> integer \<Rightarrow> 'a Heap\<close> where
-  [code del]: \<open>arl_get' a i = arl_get a (nat_of_integer i)\<close>
+  [code drop]: \<open>arl_get' a i = arl_get a (nat_of_integer i)\<close>
 
 definition arl_get_u :: \<open>'a::heap array_list \<Rightarrow> uint64 \<Rightarrow> 'a Heap\<close> where
   \<open>arl_get_u \<equiv> \<lambda>a i. arl_get' a (integer_of_uint64 i)\<close>

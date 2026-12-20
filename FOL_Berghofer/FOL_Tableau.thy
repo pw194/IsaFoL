@@ -670,7 +670,7 @@ next
   then show ?case
     unfolding list_all_def
     using ex_closed closed_mono
-    by (metis Ball_set list_all_simps(1) nat_le_linear)
+    by (metis Ball_set list_all_Cons_iff nat_le_linear)
 qed
 
 primrec sub_consts :: \<open>'a list \<Rightarrow> ('a, 'b) form \<Rightarrow> ('a, 'b) form\<close> where

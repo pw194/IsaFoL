@@ -1,7 +1,7 @@
 # default Isabelle path (the default is currently my home computer)
 # you can use a command like
 # make ISABELLE2018=<path/to/isabelle> ISABELLE=<path/to/isabelle> all
-ISABELLERELEASE=/home/mathias/Documents/isabelle/Isabelle2025-2
+ISABELLERELEASE=/home/mathias/Documents/isabelle/Isabelle2026
 ISABELLE=/home/mathias/Documents/isabelle/isabelle
 
 # the concrete path to the isabelle executable
@@ -9,7 +9,7 @@ RUN_ISABELLERELEASE="$(ISABELLERELEASE)/bin/isabelle"
 RUN_ISABELLE="$(ISABELLE)/bin/isabelle"
 
 # destination of the documentation
-ISABELLERELEASE_HOME=/home/mathias/.isabelle/Isabelle2025-2/browser_info
+ISABELLERELEASE_HOME=/home/mathias/.isabelle/Isabelle2026/browser_info
 ISABELLE_HOME=/home/mathias/.isabelle/browser_info
 
 # some more paths to extract the version
@@ -22,7 +22,7 @@ ISABELLERELEASEversion= $(shell ($(RUN_ISABELLERELEASE) env | grep "ISABELLE_ID=
 AFP_version= $(shell (cd $(AFP) && hg id --id))
 ISAFOL_version= $(shell (git log --pretty=format:'%h' -n 1))
 
-AFPRELEASE=$(ISABELLERELEASE)/../afp-2025
+AFPRELEASE=$(ISABELLERELEASE)/../afp-2026
 AFPRELEASE_version=$(shell (cd $(AFPRELEASE) && hg id --id))
 
 test_vars:
@@ -60,7 +60,7 @@ doc:
 	cp -R $(ISABELLERELEASE_HOME)/Weidenbach_Book $(DESTINATION)/current || :
 	cp -R $(ISABELLERELEASE_HOME)/PAC_Checker $(DESTINATION)/current || :
 	find $(DESTINATION)/current -name "*.html" -exec sed -i -e "s|(\* *\\\\htmllink{\(.*\)} *\*)|<a id=\"\1\"></a>|g" {} \;
-	./add_dates.pl --noverbose --unsafe --isabelle="Isabelle2025" --isafol="$(ISAFOL_version)" --html="$(DESTINATION)/current" --afp="$(AFPRELEASE_version)"
+	./add_dates.pl --noverbose --unsafe --isabelle="Isabelle2026" --isafol="$(ISAFOL_version)" --html="$(DESTINATION)/current" --afp="$(AFPRELEASE_version)"
 
 refs:
 	../isafol-private/Other/update_refs.pl  --unsafe

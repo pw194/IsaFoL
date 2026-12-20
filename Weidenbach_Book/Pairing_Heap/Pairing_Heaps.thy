@@ -5,6 +5,9 @@ theory Pairing_Heaps
     Heaps_Abs
 begin
 
+lemma if_Some_None_eq_None: \<open>((if P then Some v else None) = None) = (\<not> P)\<close>
+  by simp
+
 section \<open>Pairing Heaps\<close>
 
 subsection \<open>Genealogy Over Pairing Heaps\<close>
@@ -570,7 +573,7 @@ lemma hp_parent_hp_child:
         distinct_mset_union[of \<open>sum_list (map mset_nodes children)\<close> \<open>mset_nodes x\<close> ]
       apply (auto simp add: hp_parent_simps_if ac_simps hp_parent_children_cons
         split: option.splits dest: distinct_mset_union)
-      apply (metis Groups.add_ac(2) add_mset_add_single disjunct_not_in distinct_mset_add hp_parent_None_notin member_add_mset mset_nodes_simps
+      apply (metis Groups.add_ac(2) add_single_right_eq_add_mset[symmetric] disjunct_not_in distinct_mset_add hp_parent_None_notin member_add_mset mset_nodes_simps
         option_last_Nil option_last_Some_iff(2) sum_mset_sum_list)
       by (metis hp.sel(1) hp_parent.simps(2) hp_parent_simps_if option.sel option.simps(3) pairing_heap_assms.pass\<^sub>2.cases)
     done
@@ -1691,7 +1694,7 @@ lemma map_option_node_hp_next_remove_key:
   apply (induction x' h rule:hp_next.induct)
   subgoal for aa m s x y children
     apply (auto simp: split: option.splits)
-    by (smt (z3) remove_key.simps add_mset_add_single distinct_mset_add_mset distinct_mset_union hp.exhaust_sel hp.sel(1) hp_next_children_simps(1-3)
+    by (smt (z3) remove_key.simps add_single_right_eq_add_mset[symmetric] distinct_mset_add_mset distinct_mset_union hp.exhaust_sel hp.sel(1) hp_next_children_simps(1-3)
       hp_prev_None_notin_children hp_prev_children_None_notin hp_prev_children_simps(1) hp_prev_in_first_child hp_prev_skip_hd_children list.map(2) list.sel(1)
       map_option_cong member_add_mset mset_nodes.simps option.sel option_last_Nil option_last_Some_iff(2) sum_image_mset_sum_map sum_list_simps(2) union_ac(2))
   subgoal by auto
@@ -2761,7 +2764,7 @@ proof -
        apply (metis find_key_node_itself hp.sel(1) hp_node_children_simps2 option.sel remove_key_None_iff)
       apply (metis find_key_node_itself find_key_notin hp.sel(2) hp_node_node_itself option.distinct(1) option.map_sel option.sel remove_key_None_iff)
       apply (metis invar_Some invar_find_key php.simps)
-       apply (metis (no_types, lifting) add_mset_add_single find_key_None_or_itself find_remove_mset_nodes_full hp.sel(1) mset_nodes_simps option.sel option.simps(2) union_commute union_mset_add_mset_left)
+       apply (metis (no_types, lifting) add_single_right_eq_add_mset[symmetric] find_key_None_or_itself find_remove_mset_nodes_full hp.sel(1) mset_nodes_simps option.sel option.simps(2) union_commute union_mset_add_mset_left)
       apply (smt (verit) Duplicate_Free_Multiset.distinct_mset_mono disjunct_not_in distinct_mset_add find_key_None_or_itself hp.sel(1) hp.sel(2) hp_node_simps hp_score_link in_find_key_notin_remove_key mset_nodes.simps mset_nodes_find_key_subset node_remove_key_in_mset_nodes option.distinct(1) option.sel option.simps(9) union_iff union_single_eq_member)
       apply (smt (verit) disjunct_not_in distinct_mset_add find_key_None_or_itself find_remove_mset_nodes_full hp.sel(1) hp_node_None_notin2 hp_node_children_simps2 hp_node_in_find_key0 hp_score_link hp_score_link_skip_first hp_score_remove_key_other map_option_is_None mset_nodes_simps option.distinct(1) option.sel union_iff)
       by (metis find_key_None_or_itself find_key_notin hp.sel(1) hp.sel(2) hp_node_find_key hp_node_simps option.distinct(1) option.sel option.simps(9))

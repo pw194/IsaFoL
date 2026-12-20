@@ -444,7 +444,7 @@ next
   have "atms_of (?A') = atms_of (?A)"
     by simp
   then show ?case
-    using f5 f4 f3 by (metis Un_insert_right add_mset_add_single atms_of_ms_insert satisfiable_carac
+    using f5 f4 f3 by (metis Un_insert_right add_single_right_eq_add_mset[symmetric] atms_of_ms_insert satisfiable_carac
         simplify_preserve_models' sup_bot.right_neutral total_over_m_def)
 next
   case (subsumption A B) note A = this(1) and AB = this(2) and B = this(3) and sat = this(4)
@@ -647,7 +647,7 @@ next
    moreover {
      assume "n > 0"
      then have "\<exists>C. \<chi> = C + {#L, L#}"
-       by (metis Suc_inject union_mset_add_mset_right add_mset_add_single count_add_mset count_inI
+       by (metis Suc_inject union_mset_add_mset_right add_single_right_eq_add_mset[symmetric] count_add_mset count_inI
            less_not_refl3 local.count mset_add zero_less_Suc)
      then obtain C where C: "\<chi> = C + {#L, L#}" by metis
      let ?\<chi>' = "C +{#L#}"
@@ -655,7 +655,7 @@ next
      have \<phi>: "\<forall>\<phi> \<in> fst \<psi>. (\<phi> \<in> fst \<psi> \<or> \<phi> \<noteq> ?\<chi>') \<longleftrightarrow> \<phi> \<in> fst ?\<psi>'" unfolding C by auto
      have inf: "inference \<psi> ?\<psi>'"
        using C factoring \<chi> prod.collapse union_commute inference_step
-       by (metis add_mset_add_single)
+       by (metis add_single_right_eq_add_mset[symmetric])
      moreover have count': "count ?\<chi>' L = n" using C count by auto
      moreover have L\<chi>': "L \<in># ?\<chi>'" by auto
      moreover have \<chi>'\<psi>': "?\<chi>' \<in> fst ?\<psi>'" by auto
@@ -1932,7 +1932,7 @@ proof (induct arbitrary: I rule: sem_tree_size)
           {
             assume "(add_mset (Pos v) C', add_mset (Neg v) C) \<notin> snd \<psi>"
             then have inf'': "inference \<psi> (fst \<psi> \<union> {C + C'}, snd \<psi> \<union> {(\<chi>', \<chi>)})"
-              by (metis \<chi>'\<psi> \<chi>C \<chi>C' \<chi>\<psi> add_mset_add_single inference_clause.resolution
+              by (metis \<chi>'\<psi> \<chi>C \<chi>C' \<chi>\<psi> add_single_right_eq_add_mset[symmetric] inference_clause.resolution
                   inference_step prod.collapse union_commute)
             obtain N' where full: "full simplify (fst \<psi> \<union> {C + C'}) N'"
               by (metis finite_simplified_full_simp fst_conv inf'' inference_preserves_finite

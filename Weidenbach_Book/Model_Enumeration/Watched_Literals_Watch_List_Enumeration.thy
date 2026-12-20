@@ -511,7 +511,7 @@ proof -
            simp del: DECO_clause_l_DECO_clause\<close>)
         subgoal apply (use TK le in \<open>auto simp add: mset_take_mset_drop_mset' DECO_clause_l_DECO_clause[symmetric]
            simp del: DECO_clause_l_DECO_clause\<close>)
-           apply (smt "1" UnE add_mset_add_single image_eqI mset.simps(2) set_mset_mset subsetCE
+           apply (smt "1" UnE add_single_right_eq_add_mset[symmetric] image_eqI mset.simps(2) set_mset_mset subsetCE
               union_iff union_single_eq_member)
            done
         subgoal \<comment> \<open>TODO Proof\<close>

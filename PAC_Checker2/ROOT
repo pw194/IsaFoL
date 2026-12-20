@@ -18,7 +18,6 @@ session PAC_Checker2 (AFP) = "Sepref_IICF" +
     LPAC_Version
     LPAC_Checker_Synthesis
     LPAC_Efficient_Checker_Synthesis
-  theories [condition=ISABELLE_MLTON]
     LPAC_Checker_MLton
     LPAC_Efficient_Checker_MLton
   document_files

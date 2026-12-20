@@ -1966,22 +1966,18 @@ proof -
         arena_lifting(1,4,15,18)[OF valid C] j
         valid_arena_in_vdom_le_arena[OF valid, of i]
       apply -
-      apply (subst slice_irrelevant(3))
-      apply auto
-      by (metis One_nat_def SIZE_SHIFT_def Suc_le_lessD Suc_pred \<open>\<lbrakk>i \<notin># dom_m N; C \<le> i; i \<in> vdom\<rbrakk> \<Longrightarrow> length (N \<propto> C) + 2 \<le> i - C\<close> add_leD2 diff_diff_cancel diff_le_self le_diff_iff' nat_le_Suc_less_imp that(1) that(2) verit_comp_simplify1(3)) 
-
+      by (subst slice_irrelevant(3)) (use that in force)+
+ 
     have [simp]:
       \<open>Misc.slice (i - 2) i (arena[C - SIZE_SHIFT := ASize (j - 2), C - POS_SHIFT := APos 0]) =
       Misc.slice (i - 2) i arena\<close> if j5: \<open>j > MAX_LENGTH_SHORT_CLAUSE\<close>
       using minimal_difference_between_invalid_index[OF valid C, of i]
         minimal_difference_between_invalid_index2[OF valid C, of i]
         arena_lifting(1,4,15,18)[OF valid C] j that i
-        valid_arena_in_vdom_le_arena[OF valid, of i] j
-      apply -
-      apply (subst slice_irrelevant(3))
-      apply (auto simp: SHIFTS_def not_less_eq header_size_def linorder_class.not_le
-        split: if_splits)
-      by (metis diff_diff_cancel diff_le_self le_diff_iff' less_or_eq_imp_le numeral_3_eq_3 verit_comp_simplify1(3))
+        valid_arena_in_vdom_le_arena[OF valid, of i] j apply -
+      by (subst slice_irrelevant(3))
+       (fastforce simp: SHIFTS_def not_less_eq header_size_def linorder_class.not_le
+        split: if_splits)+
     show ?thesis
       using that
       using minimal_difference_between_invalid_index[OF valid C, of i]
@@ -2096,7 +2092,10 @@ proof -
       apply -
       apply (subst slice_irrelevant(3))
       apply auto
-      by (metis One_nat_def SIZE_SHIFT_def Suc_le_lessD Suc_pred \<open>\<lbrakk>i \<notin># dom_m N; C \<le> i; i \<in> vdom\<rbrakk> \<Longrightarrow> length (N \<propto> C) + 2 \<le> i - C\<close> add_leD2 diff_diff_cancel diff_le_self le_diff_iff' nat_le_Suc_less_imp that(1) that(2) verit_comp_simplify1(3)) 
+      by (metis One_nat_def SIZE_SHIFT_def Suc_le_lessD Suc_pred 
+          \<open>\<lbrakk>i \<notin># dom_m N; C \<le> i; i \<in> vdom\<rbrakk> \<Longrightarrow> length (N \<propto> C) + 2 \<le> i - C\<close> add_leD2
+          diff_diff_cancel diff_le_self le_diff_iff' nat_le_Suc_less_imp that(1) that(2)
+          alethe_comp_simplify1(3)) 
 
     have [simp]:
       \<open>Misc.slice (i - 2) i ?arena =
@@ -2227,7 +2226,7 @@ proof -
   have [simp]: \<open>i - 2 \<le> length arena\<close> and
     [simp]: \<open>C - 2 = i - 2 \<longleftrightarrow> C =i\<close> if \<open>i \<in> vdm\<close> for i
     apply (meson less_imp_diff_less less_imp_le_nat that valid valid_arena_def)
-    by (metis C STATUS_SHIFT_def add_diff_inverse_nat arena_lifting(16) that valid valid_arena_in_vdom_le_arena(2) verit_comp_simplify1(3))
+    by (metis C STATUS_SHIFT_def add_diff_inverse_nat arena_lifting(16) that valid valid_arena_in_vdom_le_arena(2) alethe_comp_simplify1(3))
   have [iff]: \<open>arena_dead_clause (Misc.slice (i - 2) i (arena_set_status arena C b)) \<longleftrightarrow>
     arena_dead_clause (Misc.slice (i - 2) i arena)\<close>
     if \<open>i \<notin># dom_m N\<close> and \<open>i \<in> vdm\<close> for i
@@ -2248,7 +2247,7 @@ proof -
     apply (smt (verit, ccfv_SIG) C Nat.diff_add_assoc2 STATUS_SHIFT_def arena_lifting(1)
       arena_shift_distinct(16) diff_diff_cancel diff_is_0_eq nat.simps(3) nat_le_linear
       not_add_less1 not_gr0 numeral_2_eq_2 valid zero_less_diff)
-      using C SIZE_SHIFT_def arena_lifting(1) valid verit_comp_simplify1(3) by fastforce
+      using C SIZE_SHIFT_def arena_lifting(1) valid alethe_comp_simplify1(3) by fastforce
 
   have [iff]: \<open>C - header_size (N \<propto> C) \<le> length arena\<close>
     by (meson C arena_lifting(2) less_imp_diff_less less_imp_le_nat valid)

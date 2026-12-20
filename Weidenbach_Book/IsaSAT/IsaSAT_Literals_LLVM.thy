@@ -297,8 +297,8 @@ end
 method_setup annot_all_atm_idxs = \<open>Scan.succeed (fn ctxt => SIMPLE_METHOD'
     let
       val ctxt = put_simpset HOL_basic_ss ctxt
-      val ctxt = ctxt addsimps @{thms annot_index_of_atm'}
-      val ctxt = ctxt addsimprocs [@{simproc NO_MATCH}]
+      val ctxt = Simplifier.add_simps  @{thms annot_index_of_atm'} ctxt
+      val ctxt = Simplifier.add_proc @{simproc NO_MATCH} ctxt
     in
       simp_tac ctxt
     end

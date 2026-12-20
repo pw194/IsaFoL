@@ -8,6 +8,3 @@ session "Q0" = "HOL-ZF" +
     HOLZF_Set_Theory
     ZFC_in_HOL_Set_Theory
     Q0
-  document_files
-    "root.bib"
-    "root.tex"
