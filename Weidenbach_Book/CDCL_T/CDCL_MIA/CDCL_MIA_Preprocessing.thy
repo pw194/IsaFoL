@@ -349,10 +349,10 @@ lemma no_EQ_preprocess_formula:
    by (metis no_EQ_clauses_def preprocess_formula_def) 
 
 lemma no_EQ_preprocess_formula_atom: 
-  assumes \<open>a \<in> atms_of_mm (mset (map mset (preprocess_formula (int_vars_set Is) F)))\<close> 
+  assumes \<open>a \<in> atms_of_mm (clss_of (preprocess_formula (int_vars_set Is) F))\<close> 
   shows \<open>\<not>(is_EQ_atom a)\<close>
   using assms no_EQ_preprocess_formula
-  by (fastforce simp: atms_of_ms_def atms_of_def is_EQ_lit_def)
+  by (auto simp: atms_of_ms_def atms_of_def is_EQ_lit_def)
 
 lemma no_EQ_preprocess_trail:
   assumes \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of (preprocess_formula (int_vars_set II) F))\<close>

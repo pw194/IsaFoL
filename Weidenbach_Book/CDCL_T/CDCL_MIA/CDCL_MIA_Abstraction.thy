@@ -27,6 +27,7 @@ definition rename_clauses :: \<open>('v \<Rightarrow> 'w) \<Rightarrow> 'v liter
 definition abstract :: \<open>'v literal list list \<Rightarrow> (nat literal list list \<times> ('v list))\<close> where
   \<open>abstract N = (let atms = atm_table N in (rename_clauses (index atms) N, atms))\<close>
 
+(*
 lemma test1:
   assumes \<open>atms_of_s (set C) \<subseteq> set atms\<close>
   shows \<open>rename_clause (nth atms) (rename_clause (index atms) C) = C\<close>
@@ -36,6 +37,73 @@ lemma test2:
   assumes \<open>atms_of_mm (clss_of N) \<subseteq> set atms\<close>
   shows \<open>rename_clauses (nth atms) (rename_clauses (index atms) N) = N\<close>
   using assms sorry
+*)
+
+lemma atms_of_mm_renamed: \<open>\<phi> ` atms_of_mm (clss_of N) = atms_of_mm (clss_of (rename_clauses \<phi> N))\<close>
+proof
+  show \<open>\<phi> ` atms_of_mm (clss_of N) \<subseteq> atms_of_mm (clss_of (rename_clauses \<phi> N))\<close>
+  proof
+    fix x
+    assume \<open>x \<in> \<phi> ` atms_of_mm (clss_of N)\<close> 
+    then show \<open>x \<in> atms_of_mm (clss_of (rename_clauses \<phi> N))\<close>
+      apply (auto simp add: rename_clauses_def rename_clause_def atms_of_ms_def atm_of_def)
+      by (metis atm_of_def atms_of_add_mset image_mset_add_mset insertI1 literal.map_sel(1,2) mset_add set_mset_mset)
+  qed
+next
+  show \<open>atms_of_mm (clss_of (rename_clauses \<phi> N)) \<subseteq> \<phi> ` atms_of_mm (clss_of N)\<close>
+  proof
+    fix x
+    assume \<open>x \<in> atms_of_mm (clss_of (rename_clauses \<phi> N))\<close>
+    then show \<open>x \<in> \<phi> ` atms_of_mm (clss_of N)\<close>
+      apply (auto simp: rename_clauses_def rename_clause_def image_image atms_of_ms_def atms_of_def atm_of_def)
+      subgoal for xa xaa
+        by (cases xaa) force+
+      done
+  qed
+qed
+      
+lemma no_EQ_renamed_trail:
+  assumes ren: \<open>rename_clauses \<phi> N = preprocess_formula (int_vars_set II) F\<close> and
+         atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close>
+  shows \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit (\<B>2\<T> \<phi> L)\<close>
+proof (rule ccontr)
+  have no_EQ_atms: \<open>\<forall>a \<in> (atms_of_mm (clss_of (rename_clauses \<phi> N))). \<not> is_EQ_atom a\<close>
+    using no_EQ_preprocess_formula_atom ren by auto
+  assume \<open>\<not> (\<forall>L\<in>set Ms. \<not> is_EQ_lit (\<B>2\<T> \<phi> L))\<close>
+    then obtain L where in_ms: \<open>L \<in> set Ms\<close> and is_EQ: \<open>is_EQ_lit (\<B>2\<T> \<phi> L)\<close>
+      by auto
+    have a_in: \<open>atm_of L \<in> atms_of_mm (clss_of N)\<close>
+      using in_ms atms by (auto simp: atms_of_def lits_of_def)
+    have is_eq_atm: \<open>is_EQ_atom (\<phi> (atm_of L))\<close>
+      using is_EQ by (cases L) (auto simp: is_EQ_lit_def)
+    then have fals: \<open>(\<phi> (atm_of L)) \<in> atms_of_mm (clss_of (rename_clauses \<phi> N))\<close>
+      using a_in by (metis imageI atms_of_mm_renamed)
+    show \<open>False\<close>
+      using fals no_EQ_atms is_eq_atm by auto
+  qed
+
+lemma consistent_renamed_trail:
+  assumes inj: \<open>inj_on \<phi> (atms_of_mm (clss_of N))\<close> and
+         atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> and
+         cons: \<open>consistent_interp (set Ms)\<close>
+  shows \<open>consistent_interp (set (map (\<B>2\<T> \<phi>) Ms))\<close>
+  unfolding consistent_interp_def
+proof (rule ccontr)
+  assume \<open>\<not> (\<forall>L. \<not> (L \<in> set (map (\<B>2\<T> \<phi>) Ms) \<and> - L \<in> set (map (\<B>2\<T> \<phi>) Ms)))\<close>
+  then obtain L where L1: \<open>L \<in> set (map (\<B>2\<T> \<phi>) Ms)\<close> and L2: \<open>- L \<in> set (map (\<B>2\<T> \<phi>) Ms)\<close>
+    by blast
+  then obtain a where pos: \<open>Pos a \<in> set (map (\<B>2\<T> \<phi>) Ms)\<close> and
+                      neg: \<open>Neg a \<in> set (map (\<B>2\<T> \<phi>) Ms)\<close>
+    by (metis literal.exhaust uminus_Neg uminus_Pos)
+  then obtain b where \<open>\<phi> b = a\<close> and \<open>Pos b \<in> set Ms\<close> and \<open>Neg b \<in> set Ms\<close>
+    using inj atms
+    using assms(3)
+    by (smt (cvc5, interleave) atm_of_eq_atm_of consistent_interp_def image_iff image_set 
+          image_subset_iff inj_on_contraD literal.discI(1,2) literal.map_disc_iff 
+          literal.map_sel(1,2) literal.sel(1,2) set_mset_mset)
+  then show \<open>False\<close>
+    using cons by (auto simp: consistent_interp_def)
+qed
 
 subsection \<open>The \<T>_solver\<close>
 
@@ -47,92 +115,86 @@ definition mia_\<T>_solver_abs\<^sub>C :: \<open>'c :: lira_solver_config \<Righ
     nat literal list \<Rightarrow> nat literal list option\<close> where
   \<open>mia_\<T>_solver_abs\<^sub>C c Is \<phi> Ms = (if Option.is_none (mia_\<T>_solver_abs c Is \<phi> Ms) then Some (filter (\<lambda>L. is_arith_lit (\<B>2\<T> \<phi> L)) Ms) else None)\<close>
 
-(*
-lemma mia_\<T>_solver_sound:
-  assumes some: \<open>mia_\<T>_solver c II Ms = Some (v, \<beta>)\<close> and
-          cons: \<open>consistent_interp (set Ms)\<close> and
-         no_EQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
+lemma mia_\<T>_solver_abs_sound:
+  assumes some: \<open>mia_\<T>_solver_abs c II \<phi> Ms = Some (v, \<beta>)\<close> and
+          cons: \<open>consistent_interp (set (map (\<B>2\<T> \<phi>) Ms))\<close> and
+         no_EQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit (\<B>2\<T> \<phi> L)\<close>
         shows \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and
-              \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close>
+              \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> (\<B>2\<T> \<phi> L)\<close>
 proof -
-  have \<open>(mixed_cs_solver c (constraint_list_of Ms) II) = Some v\<close> and 
-   bv: \<open>\<beta> = bool_val Ms\<close>
-    using some by (auto simp: mia_\<T>_solver_def)
-  then have rmcs: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s (set (constraint_list_of Ms), int_vars_set II)\<close>
-    using mixed_cs_solver_sat(2)[of c \<open>(constraint_list_of Ms)\<close> II v] by auto
-  then show \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close>
+  have \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and \<open>\<forall>L\<in>set (map (\<B>2\<T> \<phi>) Ms). holds_lit (of_rat_val v) \<beta> L\<close>
+    using mia_\<T>_solver_sound[of c II \<open>(map (\<B>2\<T> \<phi>) Ms)\<close> v \<beta>] some cons no_EQ by (auto simp: mia_\<T>_solver_abs_def)
+  then show \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and
+            \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> (\<B>2\<T> \<phi> L)\<close>
     by auto
-  have arith: \<open>\<forall>L \<in> set Ms. is_arith_lit L \<longrightarrow> holds_lit (of_rat_val v) \<beta> L\<close> for \<beta>
-    using constraint_list_of_correct[OF no_EQ] rmcs by auto
-  show \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close>
-    using arith holds_bool_lit_from_list[OF cons] bv by auto
 qed
 
-lemma mia_\<T>_solver_complete:
-  assumes none: \<open>mia_\<T>_solver c II Ms = None\<close> and 
-         no_EQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
-  shows \<open>\<not> theory_consistency_mia (set Ms) (int_vars_set II)\<close>
-proof
-  have none': \<open>mixed_cs_solver c (constraint_list_of Ms) II = None\<close>
-    using none by (simp add: mia_\<T>_solver_def) 
-  assume \<open>theory_consistency_mia (set Ms) (int_vars_set II)\<close>
-  then obtain w \<beta> where integral: \<open>wf_integral w (int_vars_set II)\<close> and
-                        holds: \<open>\<forall>L \<in> set Ms. holds_lit w \<beta> L\<close>
-    by (auto simp: theory_consistency_mia_def)
-  have \<open>w \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s (set (constraint_list_of Ms), int_vars_set II)\<close>
-    using constraint_list_of_correct[OF no_EQ] holds integral by auto
-  then show False
-     using mixed_cs_solver_unsat(2)[OF none'] by auto
+lemma mia_\<T>_solver_abs_complete:
+  assumes none: \<open>mia_\<T>_solver_abs c II \<phi> Ms = None\<close> and 
+         no_EQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit (\<B>2\<T> \<phi> L)\<close>
+       shows \<open>\<not> theory_consistency_mia_abs (set Ms) (Ctx (int_vars_set II) \<phi>)\<close>
+proof -
+  have H: \<open>mia_\<T>_solver c II (map (\<B>2\<T> \<phi>) Ms) = None\<close>
+    using none by (auto simp: mia_\<T>_solver_abs_def)
+  have \<open>\<not> theory_consistency_mia (set (map (\<B>2\<T> \<phi>) Ms)) (int_vars_set II)\<close>
+    using mia_\<T>_solver_complete[of c II \<open>(map (\<B>2\<T> \<phi>) Ms)\<close>] none no_EQ by (auto simp: mia_\<T>_solver_abs_def)
+  then show ?thesis
+    by (auto simp: theory_consistency_mia_abs_def)
 qed
 
-lemma mia_solver_correct: \<open>theory_context.\<T>_solver_correct theory_entails_clauses_mia theory_consistency_mia 
-  (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) (preprocess_formula (int_vars_set II) F)\<close>
-proof (intro theory_context.\<T>_solver_correctI[OF theory_context_mia])
+lemma mia_solver_abs_correct:
+  assumes ren: \<open>(rename_clauses \<phi> N) = (preprocess_formula (int_vars_set II) F)\<close> and
+          inj: \<open>inj_on \<phi> (atms_of_mm (clss_of N))\<close>
+  shows \<open>theory_context.\<T>_solver_correct theory_entails_clauses_mia_abs theory_consistency_mia_abs 
+  (Ctx (int_vars_set II) \<phi>) (mia_\<T>_solver_abs\<^sub>C c II \<phi>) N\<close>
+proof (intro theory_context.\<T>_solver_correctI[OF theory_context_mia_abs])
   fix Ms
-  assume cons: \<open>consistent_interp (set Ms)\<close> and 
-         atms: \<open>atm_of ` set Ms = atms_of_mm (clss_of (preprocess_formula (int_vars_set II) F))\<close> and
-         none: \<open>mia_\<T>_solver\<^sub>C c II Ms = None\<close>
-  then obtain v \<beta> where some: \<open>mia_\<T>_solver c II Ms = Some (v, \<beta>)\<close>
-    using none unfolding mia_\<T>_solver\<^sub>C_def
-    by (metis is_none_code(1) option.distinct(1) option.exhaust prod.exhaust) 
-  then have integral: \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and
-            all: \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close>
-    using mia_\<T>_solver_sound[OF some cons] no_EQ_preprocess_trail[of Ms II F] 
-          atms by auto
-  show \<open>theory_consistency_mia (set Ms) (int_vars_set II)\<close>
-    using integral all theory_consistency_mia_def[of \<open>set Ms\<close> \<open>int_vars_set II\<close>] by auto 
+  assume cons: \<open>consistent_interp (set Ms)\<close> and
+         atms: \<open>atm_of ` set Ms = atms_of_mm (clss_of N)\<close> and 
+         none: \<open>mia_\<T>_solver_abs\<^sub>C c II \<phi> Ms = None\<close>
+  have cons_img: \<open>consistent_interp (set (map (\<B>2\<T> \<phi>) Ms))\<close>
+    using consistent_renamed_trail atms inj cons by blast
+  have no_EQ_img: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit (\<B>2\<T> \<phi> L)\<close>
+    using atms no_EQ_renamed_trail using assms(1) by blast 
+  obtain v \<beta> where some: \<open>mia_\<T>_solver_abs c II \<phi> Ms = Some (v, \<beta>)\<close>
+    using none by (auto simp: mia_\<T>_solver_abs\<^sub>C_def Option.is_none_def split: if_splits)
+  then have integral: \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and 
+            all: \<open>\<forall>L\<in>set Ms. holds_lit (of_rat_val v) \<beta> (\<B>2\<T> \<phi> L)\<close>
+    using mia_\<T>_solver_abs_sound[of c II \<phi> Ms] cons_img no_EQ_img by auto 
+  show \<open>theory_consistency_mia_abs (set Ms) (Ctx (int_vars_set II) \<phi>)\<close>
+    unfolding theory_consistency_mia_abs_def theory_consistency_mia_def
+    using integral all
+    by auto 
 next
   fix Ms \<eta>
   assume cons: \<open>consistent_interp (set Ms)\<close> and
-         atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of (preprocess_formula (int_vars_set II) F))\<close> and
-         some\<^sub>C: \<open>mia_\<T>_solver\<^sub>C c II Ms = Some \<eta>\<close>
-  then have none: \<open>mia_\<T>_solver c II Ms = None\<close>
-    by (metis Option.is_none_def mia_\<T>_solver\<^sub>C_def option.simps(3)) 
-  then have none': \<open>mia_\<T>_solver c II \<eta> = None\<close>
-    apply (simp add: mia_\<T>_solver_def constraint_list_of_filter_arith)
-    using some\<^sub>C by (metis constraint_list_of_filter_arith mia_\<T>_solver\<^sub>C_def option.discI option.simps(1)) 
-  then have sub: \<open>set \<eta> \<subseteq> set Ms\<close> (is \<open>?A\<close>)
-    using none some\<^sub>C unfolding mia_\<T>_solver\<^sub>C_def by auto 
-  have inc: \<open>\<not> theory_consistency_mia (set \<eta>) (int_vars_set II)\<close> (is \<open>?B\<close>)
-    using mia_\<T>_solver_complete[OF none'] no_EQ_preprocess_trail[of Ms II F]
-          atms some\<^sub>C constraint_list_of_filter_arith[of \<eta>] sub by auto 
-  have tent: \<open>theory_entails_clauses_mia (int_vars_set II) {#mset (remdups (map uminus \<eta>))#}\<close> (is \<open>?C\<close>)
-    using theory_inconsistent_negation_valid[OF inc] by auto 
+         atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> and
+         some: \<open>mia_\<T>_solver_abs\<^sub>C c II \<phi> Ms = Some \<eta>\<close>
+  have sub: \<open>set \<eta> \<subseteq> set Ms\<close> (is \<open>?A\<close>)
+    using some unfolding mia_\<T>_solver_abs\<^sub>C_def 
+    by (auto split: if_splits)
+  have filter_img: \<open>map (\<B>2\<T> \<phi>) (filter (\<lambda>L. is_arith_lit (\<B>2\<T> \<phi> L)) Ms) =
+                    filter is_arith_lit (map (\<B>2\<T> \<phi>) Ms)\<close>
+    by (simp add: filter_map comp_def)
+  have none: \<open>mia_\<T>_solver_abs c II \<phi> \<eta> = None\<close>
+    using some by (auto simp: mia_\<T>_solver_abs\<^sub>C_def 
+                                 mia_\<T>_solver_abs_def 
+                                 mia_\<T>_solver_def Option.is_none_def 
+                                 constraint_list_of_filter_arith 
+                                 filter_img split: if_splits)  
+  have no_EQ_img: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit (\<B>2\<T> \<phi> L)\<close>
+    using atms no_EQ_renamed_trail assms by blast
+  then have no_EQ_img': \<open>\<forall>L\<in>set \<eta>. \<not> is_EQ_lit (\<B>2\<T> \<phi> L)\<close>
+    using sub by auto
+  have inc: \<open>\<not> theory_consistency_mia_abs (set \<eta>) (Ctx (int_vars_set II) \<phi>)\<close> (is \<open>?B\<close>)
+    by (rule mia_\<T>_solver_abs_complete[OF none no_EQ_img'])
+  then have inc': \<open>\<not> theory_consistency_mia (\<B>2\<T> (\<phi>_of (Ctx (int_vars_set II) \<phi>)) ` set \<eta>) (ints (Ctx (int_vars_set II) \<phi>))\<close>
+    by (auto simp: theory_consistency_mia_abs_def)
+  have tent: \<open>theory_entails_clauses_mia_abs (Ctx (int_vars_set II) \<phi>) {#mset (remdups (map uminus \<eta>))#}\<close> (is \<open>?C\<close>)
+    using theory_inconsistent_negation_valid[OF inc'] unfolding theory_entails_clauses_mia_abs_def apply auto
+    by (metis (no_types, lifting) B2T_uminus image_cong image_image set_image_mset set_mset_mset set_mset_remdups_mset) 
   show \<open>?A \<and> ?B \<and> ?C\<close>
-    using sub inc tent by auto
+    using sub tent inc by auto
 qed
 
-
-(*Idea
-definition cdcl_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
-  \<open>cdcl_mia c Is F = (let II = int_vars_of_list Is;
-                          I = int_vars_set II;
-                          (N, \<phi>) = abstract (preprocess_formula I F) in
-                          (let (M, _, _, E) = (run_cdcl\<^sub>\<T>_partial (mia_\<T>_solver\<^sub>C c II \<phi>) N);
-                          Ms = map lit_of M
-                            in (case E of 
-                                  None \<Rightarrow> mia_\<T>_solver c II Ms \<phi> | 
-                                  Some _ \<Rightarrow> None)))\<close>
-*)
-*)
 end
