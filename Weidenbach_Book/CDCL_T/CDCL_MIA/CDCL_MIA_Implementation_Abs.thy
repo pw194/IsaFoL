@@ -145,7 +145,7 @@ proof
   have solver: \<open>cdcl_mia_abs.\<T>_solver_correct II (nth atms) (mia_\<T>_solver_abs\<^sub>C c II (nth atms)) N\<close>
     using rename_abstract[OF abs] inj_on_abstract[OF abs] mia_solver_abs_correct I_def by blast
   have models: \<open>\<forall>C \<in># (clss_of N). \<exists>L \<in># C. holds_lit v \<beta> (\<B>2\<T> (nth atms) L)\<close>
-    using clauses sorry
+    using clauses by (auto simp: holds_cnf_def rename_clauses_def rename_clause_def)
   have sat_t: \<open>cdcl_mia_abs.satisfiable\<^sub>\<T> II (nth atms) (set_mset (clss_of N))\<close>
     using theory_mia_abs.satisfiable\<^sub>\<T>_iff_model[of \<open>(Ctx (int_vars_set II) (nth atms))\<close>] integral
           models I_def models by (auto; metis (no_types, lifting) image_set set_mset_mset) 

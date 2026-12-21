@@ -2,14 +2,6 @@ theory CDCL_MIA_Abstraction
   imports CDCL_MIA_Preprocessing CDCL_MIA_Interp_Abs
 begin
 
-
-term set
-term remdups
-term atm_of
-term index
-term nth
-term map_clause
-
 subsection \<open>Renamings\<close>
 
 definition atm_table :: \<open>'v literal list list \<Rightarrow> 'v list\<close> where
@@ -27,15 +19,26 @@ definition rename_clauses :: \<open>('v \<Rightarrow> 'w) \<Rightarrow> 'v liter
 definition abstract :: \<open>'v literal list list \<Rightarrow> (nat literal list list \<times> ('v list))\<close> where
   \<open>abstract N = (let atms = atm_table N in (rename_clauses (index atms) N, atms))\<close>
 
+(*AI Helped to find the relevant map theorems*)
 lemma rename_abstract:
   assumes \<open>(N', atms) = abstract N\<close>
   shows \<open>rename_clauses (nth atms) N' = N\<close>
-  sorry
-
-lemma inj_on_abstract:
-  assumes \<open>(N', atms) = abstract N\<close>
-  shows \<open>inj_on (nth atms) (atms_of_mm (clss_of N'))\<close>
-  sorry
+proof -
+  have H1: \<open>N' = rename_clauses (index (atm_table N)) N\<close> and
+       H2: \<open>atms = atm_table N\<close>
+    using assms by (auto simp: abstract_def Let_def)
+  have lit: \<open>map_literal ((!) (atm_table N)) (map_literal (index (atm_table N)) L) = L\<close>
+    if \<open>C \<in> set N\<close> and \<open>L \<in> set C\<close> for C L
+  proof -
+    have mem: \<open>atm_of L \<in> set (atm_table N)\<close>
+      using that by (force simp: atm_table_def)
+    then show ?thesis
+      by (cases L) auto
+  qed
+  show ?thesis
+    unfolding H1 H2 using lit
+    by (auto simp: rename_clauses_def rename_clause_def intro!: map_idI)
+qed
 
 lemma atms_of_mm_renamed: \<open>\<phi> ` atms_of_mm (clss_of N) = atms_of_mm (clss_of (rename_clauses \<phi> N))\<close>
 proof
@@ -59,7 +62,30 @@ next
       done
   qed
 qed
-      
+
+lemma inj_on_abstract:
+  assumes \<open>(N', atms) = abstract N\<close>
+  shows \<open>inj_on (nth atms) (atms_of_mm (clss_of N'))\<close>
+proof -
+  have H1: \<open>N' = rename_clauses (index (atm_table N)) N\<close> and
+       H2: \<open>atms = atm_table N\<close>
+    using assms by (auto simp: abstract_def Let_def)
+  have dis: \<open>distinct (atm_table N)\<close>
+    by (auto simp: atm_table_def)
+  have len: \<open>\<forall>i\<in>atms_of_mm (clss_of N'). i < length (atm_table N)\<close>
+  proof
+    fix i
+    assume \<open>i \<in> atms_of_mm (clss_of N')\<close>
+    then obtain a where a_in: \<open>a \<in> atms_of_mm (clss_of N)\<close> and idx: \<open>i = index atms a\<close>
+      unfolding H1 atms_of_mm_renamed[symmetric] H2 by auto
+    show \<open>i < length (atm_table N)\<close>
+      using a_in unfolding idx H2
+      by (auto simp: atm_table_atms_of index_less_size_conv)  
+  qed
+  show ?thesis unfolding H2
+    by (rule inj_on_nth[OF dis len])
+qed
+
 lemma no_EQ_renamed_trail:
   assumes ren: \<open>rename_clauses \<phi> N = preprocess_formula (int_vars_set II) F\<close> and
          atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close>
@@ -194,5 +220,9 @@ next
   show \<open>?A \<and> ?B \<and> ?C\<close>
     using sub tent inc by auto
 qed
+
+(*Example*)
+(*(x\<^sub>0 = 2 \<or> x\<^sub>0 = 3) \<and> (A \<or> B)*)
+value \<open>abstract ([[Pos (ArithAtom (EQ (lp_monom 1 0) 2)), Pos (ArithAtom (EQ (lp_monom 1 0) 3))], [Pos (BoolAtom 0), Pos (BoolAtom 1)]]::(nat mia_atom literal list list))\<close>
 
 end

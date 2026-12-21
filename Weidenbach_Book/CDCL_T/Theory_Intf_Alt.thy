@@ -1,4 +1,4 @@
-theory Theory_Intf
+theory Theory_Intf_Alt
   imports CDCL.CDCL_W_Abstract_State
 begin
 
