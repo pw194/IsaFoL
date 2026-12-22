@@ -1,6 +1,7 @@
 session CDCL_T = CDCL +
   theories
     Theory_Intf
+    Theory_Models
     DPLL_T
     DPLL_T_Implementation
     CDCL_T

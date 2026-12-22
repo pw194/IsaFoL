@@ -120,16 +120,16 @@ proof -
     proof 
       fix x
       assume A: \<open>x \<in> atms_of_mm N\<close>
-      then show \<open>x \<in> atm_of ` (I \<union> {L. atm_of L \<in> atms_of_mm N \<and> atm_of L \<notin> atm_of ` I \<and> holds_lit v \<beta> L})\<close>
-        proof (cases \<open>x \<in> atm_of ` I\<close>)
+      then show \<open>x \<in> atm_of ` (I \<union> {L. atm_of L \<in> atms_of_mm N \<and> atm_of L \<notin> atm_of ` I \<and> holds_lit v \<beta> L})\<close>    
+        proof (cases \<open>x \<in> atm_of ` I\<close>)        
           case True
-          then show ?thesis
+          then show ?thesis      
             by blast 
-        next
+        next        
           case False
-          have \<open>holds_lit v \<beta> (Pos x) \<or> holds_lit v \<beta> (Neg x)\<close>
+          have \<open>holds_lit v \<beta> (Pos x) \<or> holds_lit v \<beta> (Neg x)\<close>       
             by auto
-          then show ?thesis
+          then show ?thesis  
             using False A by (metis (lifting) Un_iff imageI literal.sel(1,2) mem_Collect_eq) 
         qed
       qed
