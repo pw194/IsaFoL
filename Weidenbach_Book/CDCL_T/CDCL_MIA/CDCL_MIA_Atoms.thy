@@ -41,32 +41,6 @@ lemma holds_atm_simps[simp]:
   \<open>holds_atm v \<beta> (BoolAtom x)  = \<beta> x\<close>
   by (auto simp: holds_atm_def)
 
-definition holds_lit :: \<open>real valuation \<Rightarrow> ('b \<Rightarrow> bool) \<Rightarrow> 'b mia_atom literal \<Rightarrow> bool\<close> where
-  \<open>holds_lit v \<beta> = (\<lambda>L. case L of (Pos a) \<Rightarrow> (holds_atm v \<beta> a) | (Neg a) \<Rightarrow> (\<not> (holds_atm v \<beta> a)))\<close>
-
-lemma holds_lit_simps[simp]:
-  \<open>(holds_lit v \<beta> (Pos a)) = (holds_atm v \<beta> a)\<close>
-  \<open>(holds_lit v \<beta> (Neg a)) = (\<not> (holds_atm v \<beta> a))\<close>
-  by (auto simp: holds_lit_def)
-
-lemma holds_lit_of_simps[simp]:
-  \<open>(holds_lit v \<beta> (lit_of_arith_atom b c)) \<longleftrightarrow> (b \<longleftrightarrow> v \<Turnstile>\<^sub>c c)\<close>
-  \<open>(holds_lit v \<beta> (lit_of_bool_atom b x)) \<longleftrightarrow> (b \<longleftrightarrow> \<beta> x)\<close>
-  by (cases b; auto)+
-
-lemma holds_lit_contradiction:
-  assumes \<open>holds_lit v \<beta> L\<close> and \<open>holds_lit v \<beta> (-L)\<close>
-  shows \<open>False\<close>
-  using assms by (cases L; auto)
-
-lemma holds_lit_neg_implies_uminus: 
-  assumes \<open>\<not> holds_lit v \<beta> L\<close>
-  shows \<open>holds_lit v \<beta> (-L)\<close>
-  using assms by (cases L; auto)
-
-lemma holds_lit_valid: \<open>holds_lit v \<beta> L \<or> holds_lit v \<beta> (- L)\<close>
-  by (cases L) auto
-
 definition lit_to_mf :: \<open>'b mia_atom literal \<Rightarrow> 'b mia_formula\<close> where
   \<open>lit_to_mf L = (case L of (Pos (ArithAtom c)) \<Rightarrow> Lit True c  | 
                             (Neg (ArithAtom c)) \<Rightarrow> Lit False c |
@@ -79,9 +53,6 @@ lemma lit_to_mf_simps[simp]:
   \<open>lit_to_mf (Pos (BoolAtom b)) = BVar True b\<close>
   \<open>lit_to_mf (Neg (BoolAtom b)) = BVar False b\<close>
   by (auto simp: lit_to_mf_def)
-
-lemma lit_to_mf_correct: \<open>holds_lit v \<beta> L \<longleftrightarrow> sat_mf_struct v \<beta> (lit_to_mf L)\<close>
-  by (cases L; auto simp: lit_to_mf_def split: mia_atom.splits)
 
 subsection \<open>Integral Constraint\<close>
 text \<open>Since we require this constraint a lot for the mixed formulas, I will use an abbreviation

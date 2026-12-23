@@ -118,10 +118,10 @@ definition is_arith_lit :: \<open>'b mia_atom literal \<Rightarrow> bool\<close>
   \<open>is_arith_lit L = (is_arith_atom (atm_of L))\<close>
 
 lemma is_arith_lit_simps[simp]:
-  \<open>is_arith_lit (Pos (ArithAtom a)) = True\<close>
-  \<open>is_arith_lit (Neg (ArithAtom a)) = True\<close>
-  \<open>is_arith_lit (Pos (BoolAtom a)) = False\<close>
-  \<open>is_arith_lit (Neg (BoolAtom a)) = False\<close>
+  \<open>is_arith_lit (Pos (ArithAtom c)) = True\<close>
+  \<open>is_arith_lit (Neg (ArithAtom c)) = True\<close>
+  \<open>is_arith_lit (Pos (BoolAtom b)) = False\<close>
+  \<open>is_arith_lit (Neg (BoolAtom b)) = False\<close>
   by (auto simp: is_arith_lit_def)
 
 fun no_EQ :: \<open>'b mia_formula \<Rightarrow> bool\<close> where
@@ -214,7 +214,7 @@ fun to_cnf :: \<open>'b mia_formula \<Rightarrow> 'b mia_atom literal list list\
   \<open>to_cnf (Disj FS) = foldr cnf_disj (map to_cnf FS) [[]]\<close>
 
 definition holds_cnf :: \<open>(nat \<Rightarrow> real) \<Rightarrow> ('a \<Rightarrow> bool) \<Rightarrow> 'a mia_atom literal list list \<Rightarrow> bool\<close> where
-  \<open>holds_cnf v \<beta> Cs = (\<forall>C\<in>set Cs. \<exists>L \<in> set C. holds_lit v \<beta> L)\<close>
+  \<open>holds_cnf v \<beta> Cs = (\<forall>C\<in>set Cs. \<exists>L \<in> set C. mia.holds_lit (v, \<beta>) L)\<close>
 
 lemma cnf_disj_sem: \<open>(holds_cnf v \<beta> (cnf_disj F1 F2)) \<longleftrightarrow> ((holds_cnf v \<beta> F1) \<or> (holds_cnf v \<beta> F2))\<close>
    by (auto simp: holds_cnf_def cnf_disj_def; fastforce)
@@ -300,37 +300,7 @@ qed
 lemma constraint_list_of_correct: 
   assumes no_EQ: \<open>(\<forall>L \<in> set Ms. \<not> (is_EQ_lit L))\<close>
   shows \<open>(\<forall>c \<in> (set (constraint_list_of Ms)). v \<Turnstile>\<^sub>c c) \<longleftrightarrow> (\<forall>L \<in> set Ms. is_arith_lit L \<longrightarrow> holds_lit v \<beta> L)\<close>
-proof
-  assume \<open>v \<Turnstile>\<^sub>r\<^sub>c\<^sub>s set (constraint_list_of Ms)\<close>
-  then show \<open>\<forall>L\<in>set Ms. is_arith_lit L \<longrightarrow> holds_lit v \<beta> L\<close>
-  proof(intro ballI impI)
-    fix L
-    assume A1: \<open>v \<Turnstile>\<^sub>r\<^sub>c\<^sub>s set (constraint_list_of Ms)\<close> 
-        and A2: \<open>L \<in> set Ms\<close> 
-        and A3: \<open>is_arith_lit L\<close>
-    then show \<open>holds_lit v \<beta> L\<close>
-    proof (cases L)
-      case (Pos a)
-      then show ?thesis
-        using A1 A2 A3 assms
-        by (metis holds_atm_simps(1) holds_lit_simps(1) is_arith_atom_simps(2) is_arith_lit_def literal.sel(1) mia_atom.exhaust pos_in_constraint_list)
-    next
-      case (Neg a)
-      then show ?thesis
-        using A1 A2 A3 assms
-        by (metis no_EQ_constraint_list_of holds_atm_simps(1) holds_lit_simps(2) is_arith_atom_simps(2) is_arith_lit_def literal.sel(2) mia_atom.exhaust neg_in_constraint_list negate_ineq_correct negate_ineq_idem)
-    qed
-  qed
-next
-  assume B1: \<open>\<forall>L\<in>set Ms. is_arith_lit L \<longrightarrow> holds_lit v \<beta> L\<close>
-  then show \<open>v \<Turnstile>\<^sub>r\<^sub>c\<^sub>s set (constraint_list_of Ms)\<close>
-  proof (intro ballI)
-    fix c
-    assume B2: \<open>c \<in> set (constraint_list_of Ms)\<close>
-    then show \<open>v \<Turnstile>\<^sub>c c\<close> using B1
-      using assms no_EQ_constraint_list_of lit_in_constraint_list_cs negate_ineq_correct by fastforce
-  qed
-qed
+  using assms by (induction Ms) (auto simp: is_EQ_lit_def negate_ineq_correct split: literal.splits mia_atom.splits)
 
 lemma constraint_list_of_filter_arith: 
   \<open>constraint_list_of (filter is_arith_lit Ms) = constraint_list_of Ms\<close>
@@ -407,24 +377,24 @@ qed
 lemma mia_\<T>_solver_complete:
   assumes none: \<open>mia_\<T>_solver c II Ms = None\<close> and 
          no_EQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
-  shows \<open>\<not> theory_consistency_mia (set Ms) (int_vars_set II)\<close>
+  shows \<open>\<not> (set Ms) \<Turnstile>\<^sub>M\<^sub>I\<^sub>A (int_vars_set II)\<close>
 proof
   have none': \<open>mixed_cs_solver c (constraint_list_of Ms) II = None\<close>
     using none by (simp add: mia_\<T>_solver_def) 
-  assume \<open>theory_consistency_mia (set Ms) (int_vars_set II)\<close>
+  assume \<open>(set Ms) \<Turnstile>\<^sub>M\<^sub>I\<^sub>A (int_vars_set II)\<close>
   then obtain w \<beta> where integral: \<open>wf_integral w (int_vars_set II)\<close> and
                         holds: \<open>\<forall>L \<in> set Ms. holds_lit w \<beta> L\<close>
-    by (auto simp: theory_consistency_mia_def)
+    by (auto simp: mia.theory_consistency_def)
   have \<open>w \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s (set (constraint_list_of Ms), int_vars_set II)\<close>
     using constraint_list_of_correct[OF no_EQ] holds integral by auto
   then show False
      using mixed_cs_solver_unsat(2)[OF none'] by auto
 qed
 
-lemma mia_solver_correct: \<open>theory_context.\<T>_solver_correct theory_entails_clauses_mia theory_consistency_mia 
-  (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) (preprocess_formula (int_vars_set II) F)\<close>
-proof (intro theory_context.\<T>_solver_correctI[OF theory_context_mia])
-  fix Ms
+lemma mia_solver_correct: \<open>mia.\<T>_solver_correct (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) 
+      (preprocess_formula (int_vars_set II) F)\<close>
+proof (intro mia.\<T>_solver_correctI)
+fix Ms
   assume cons: \<open>consistent_interp (set Ms)\<close> and 
          atms: \<open>atm_of ` set Ms = atms_of_mm (clss_of (preprocess_formula (int_vars_set II) F))\<close> and
          none: \<open>mia_\<T>_solver\<^sub>C c II Ms = None\<close>
@@ -435,8 +405,9 @@ proof (intro theory_context.\<T>_solver_correctI[OF theory_context_mia])
             all: \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close>
     using mia_\<T>_solver_sound[OF some cons] no_EQ_preprocess_trail[of Ms II F] 
           atms by auto
-  show \<open>theory_consistency_mia (set Ms) (int_vars_set II)\<close>
-    using integral all theory_consistency_mia_def[of \<open>set Ms\<close> \<open>int_vars_set II\<close>] by auto 
+  show \<open>(set Ms) \<Turnstile>\<^sub>M\<^sub>I\<^sub>A (int_vars_set II)\<close>
+    unfolding mia.theory_consistency_def 
+    by (rule bexI[of _ \<open>(of_rat_val v, \<beta>)\<close>]) (use integral all in auto)
 next
   fix Ms \<eta>
   assume cons: \<open>consistent_interp (set Ms)\<close> and
@@ -449,65 +420,13 @@ next
     using some\<^sub>C by (metis constraint_list_of_filter_arith mia_\<T>_solver\<^sub>C_def option.discI option.simps(1)) 
   then have sub: \<open>set \<eta> \<subseteq> set Ms\<close> (is \<open>?A\<close>)
     using none some\<^sub>C unfolding mia_\<T>_solver\<^sub>C_def by auto 
-  have inc: \<open>\<not> theory_consistency_mia (set \<eta>) (int_vars_set II)\<close> (is \<open>?B\<close>)
+  have inc: \<open>\<not> (set \<eta>) \<Turnstile>\<^sub>M\<^sub>I\<^sub>A (int_vars_set II)\<close> (is \<open>?B\<close>)
     using mia_\<T>_solver_complete[OF none'] no_EQ_preprocess_trail[of Ms II F]
           atms some\<^sub>C constraint_list_of_filter_arith[of \<eta>] sub by auto 
-  have tent: \<open>theory_entails_clauses_mia (int_vars_set II) {#mset (remdups (map uminus \<eta>))#}\<close> (is \<open>?C\<close>)
-    using theory_inconsistent_negation_valid[OF inc] by auto 
+  have tent: \<open> (int_vars_set II) \<Turnstile>\<^sub>M\<^sub>I\<^sub>A\<^sub>s {#mset (remdups (map uminus \<eta>))#}\<close> (is \<open>?C\<close>)
+    using mia.theory_inconsistent_negation_valid[OF inc] by auto 
   show \<open>?A \<and> ?B \<and> ?C\<close>
     using sub inc tent by auto
 qed
 
-(*Tseitin experiment*)
-(*
-definition emit_conj :: \<open>nat mia_atom literal \<Rightarrow> nat mia_atom literal list \<Rightarrow> (nat mia_atom literal list list)\<close> where
-  \<open>emit_conj L Ls = (L # (map uminus Ls)) # [[L', -L]. L' \<leftarrow> Ls]\<close>
-
-definition emit_disj :: \<open>nat mia_atom literal \<Rightarrow> nat mia_atom literal list \<Rightarrow> (nat mia_atom literal list list)\<close> where
-  \<open>emit_disj L Ls = (-L # Ls) # [[-L', L]. L' \<leftarrow> Ls]\<close>
-
-fun tseitin :: \<open>nat \<Rightarrow> nat mia_formula \<Rightarrow> (nat mia_atom literal list list) \<Rightarrow> nat \<times> (nat mia_atom literal) \<times> (nat mia_atom literal list list)\<close> and 
-     tseitin_list :: \<open>nat \<Rightarrow> nat mia_formula list \<Rightarrow> (nat mia_atom literal list) \<Rightarrow> (nat mia_atom literal list list) \<Rightarrow> nat \<times> (nat mia_atom literal list) \<times> (nat mia_atom literal list list)\<close>
-where
-  \<open>tseitin n (Lit b c) acc = (n, lit_of_arith_atom b c, acc)\<close> |
-  \<open>tseitin n (BVar b x) acc = (n, lit_of_bool_atom b x, acc)\<close> |
-  \<open>tseitin n (Conj FS) acc = (let (m, lits, acc') = tseitin_list n FS [] acc; fresh = Pos (BoolAtom m) in (m+1, fresh, (emit_conj fresh lits)@acc'))\<close> |
-  \<open>tseitin n (Disj FS) acc = (let (m, lits, acc') = tseitin_list n FS [] acc; fresh = Pos (BoolAtom m) in (m+1, fresh, (emit_disj fresh lits)@acc'))\<close> |
-
-  \<open>tseitin_list n [] Ls acc = (n, Ls, acc)\<close> | 
-  \<open>tseitin_list n (F#Fs) Ls acc = (let (m, lit, acc') = tseitin n F acc in tseitin_list m Fs (lit#Ls) acc')\<close>
-
-(*
-lemma decide_mia_formula_main_sat:
-  "decide_mia_formula_main c Is bm cm ks fs = Some (w, \<beta>) \<Longrightarrow> cm_inv (int_vars_set Is) cm ks \<Longrightarrow> \<forall> f \<in> set fs. wf_kf (int_vars_set Is) f \<Longrightarrow>
-    of_rat_val w \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, int_vars_set Is) \<and> sat_bm \<beta> bm \<and> sat_cm (of_rat_val w) cm \<and>
-    (\<forall> f \<in> set fs. sat_kf (of_rat_val w) \<beta> f)"
-  "decide_mia_formula_disj c Is bm cm ks gs fs = Some (w, \<beta>) \<Longrightarrow> cm_inv (int_vars_set Is) cm ks \<Longrightarrow> \<forall> f \<in> set (gs @ fs). wf_kf (int_vars_set Is) f \<Longrightarrow>
-    of_rat_val w \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, int_vars_set Is) \<and> sat_bm \<beta> bm \<and> sat_cm (of_rat_val w) cm \<and>
-    (\<exists> g \<in> set gs. sat_kf (of_rat_val w) \<beta> g) \<and> (\<forall> f \<in> set fs. sat_kf (of_rat_val w) \<beta> f)"
-proof (induct c Is bm cm ks fs and c Is bm cm ks gs fs rule: decide_mia_formula_main_decide_mia_formula_disj.induct)
-*)
-
-lemma tseitin_counter_mono:
-  \<open>tseitin n F acc = (m, L, acc') \<Longrightarrow> n \<le> m\<close>
-  \<open>tseitin_list n Fs Ls acc = (m, Ls', acc') \<Longrightarrow> n \<le> m\<close>
-proof(induction n F acc and n Fs Ls acc arbitrary: m L acc' and m Ls' acc' rule: tseitin_tseitin_list.induct)
-  oops
-  
-
-fun tseitin_conj where
-  \<open>tseitin_conj n [] acc = acc\<close> |
-  \<open>tseitin_conj n (F#Fs) acc = (let (m, lit, acc') = tseitin n F acc in tseitin_conj m Fs ([lit]#acc'))\<close>
-
-definition tseitin_to_cnf  where
-  \<open>tseitin_to_cnf n F = (case F of
-       Conj FS \<Rightarrow> tseitin_conj n FS []
-     | Disj FS \<Rightarrow> (let (_, Ls, acc) = tseitin_list n FS [] [] in Ls # acc)
-     | _ \<Rightarrow> (let (_, L, acc) = tseitin n F [] in [L] # acc))\<close>
-
-definition F_test :: \<open>nat mia_formula\<close> where
-  \<open>F_test = Conj [BVar True 0, Disj [BVar True 1, Conj [BVar True 2, BVar True 3]]]\<close>
-
-value \<open>tseitin_to_cnf 4 F_test\<close>
-*)
 end

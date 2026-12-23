@@ -2,8 +2,9 @@ theory CDCL_MIA_Implementation
   imports CDCL_MIA_Preprocessing CDCL_T.CDCL_T_Implementation
 begin
 
-interpretation cdcl_mia: cdcl\<^sub>\<T>_impl theory_entails_clauses_mia theory_consistency_mia \<open>int_vars_set Is\<close> for Is
-  using ax1 ax2 ax3 by unfold_locales
+interpretation cdcl_mia: cdcl\<^sub>\<T>_impl mia.theory_entails mia.theory_consistency
+  \<open>{(v, \<beta>). wf_integral v (int_vars_set Is)}\<close> for Is
+  by unfold_locales
 
 (*Compared to dpll we can use the conflict component to do the SAT / UNSAT check!*)
 definition cdcl_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
@@ -30,9 +31,9 @@ proof -
     by auto
   have init: \<open>cdcl_mia.inv\<^sub>\<T> II ([], map remdups N, [], None)\<close>
     using cdcl_mia.init\<^sub>\<T>_inv\<^sub>\<T>[OF dist] by auto
-  have \<open>cdcl_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) N\<close>
-    using mia_solver_correct N by auto
-  then have solver: \<open>cdcl_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) (map remdups N)\<close>
+  have \<open>mia.\<T>_solver_correct (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) N\<close>
+    unfolding N by (rule mia_solver_correct)
+  then have solver: \<open>mia.\<T>_solver_correct (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) (map remdups N)\<close>
     by (simp add: cdcl_mia.\<T>_solver_correct_remdups)
   have NN: \<open>map remdups N = N'\<close> and inv: \<open>cdcl_mia.inv\<^sub>\<T> II (M, N', U, E)\<close>
     using cdcl_mia.cdcl\<^sub>\<T>_partial_wf_induct[OF refl refl init solver run'] by blast+
@@ -82,7 +83,7 @@ proof -
        integral: \<open>wf_integral (of_rat_val v) I\<close>
     using mia_\<T>_solver_sound[OF vals[symmetric] cons no_EQ] I_def by auto
   then have 1: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, set Is)\<close>
-    using I_def II_def by auto
+    using I_def II_def by auto (*TODO: HERE*)
   have solver: \<open>cdcl_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) N\<close>
     by (simp add: I_def N_def mia_solver_correct)
   have \<open>conflicting (toS (M, N', U, E)) = None\<close>     

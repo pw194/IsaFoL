@@ -290,6 +290,33 @@ lemma dpll\<^sub>\<T>_partial_wf_induct:
   qed
 qed
 
+lemma final_trail:
+  assumes solver: \<open>\<T>_solver_correct \<T>_solver N\<close> and 
+             run: \<open>dpll\<^sub>\<T>_partial \<T>_solver ([], N) = (M, N')\<close>
+  shows \<open>consistent_interp (set (map lit_of M))\<close>
+    and \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (clss_of N)\<close>
+    and \<open>N' = N\<close>
+  sorry
+(*
+proof -
+  have init: \<open>dpll\<^sub>W_all_inv (dpll_mia.state\<^sub>\<T> II (toS' ([], N)))\<close>
+    by (auto simp: dpll\<^sub>W_all_inv_def)
+  have solver: \<open>mia.\<T>_solver_correct (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) N\<close>
+    unfolding N by (rule mia_solver_correct)
+  have NN: \<open>N = N'\<close> and inv: \<open>dpll\<^sub>W_all_inv (dpll_mia.state\<^sub>\<T> II (toS' (M, N')))\<close>
+    using dpll_mia.dpll\<^sub>\<T>_partial_wf_induct[OF refl refl init run solver] by blast+
+  show \<open>consistent_interp (set (map lit_of M))\<close>
+    using inv by (auto simp: dpll\<^sub>W_all_inv_def lits_of_def) 
+  show \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (clss_of N)\<close>
+    using inv NN
+    apply (auto simp: dpll\<^sub>W_all_inv_def lits_of_def)
+    by (metis (no_types, lifting) Un_absorb2 dpll_mia.atms_of_mm_simple_clss_theory_subset 
+        image_image in_set_image_subsetD multiset.set_map set_mset_mset) 
+  show \<open>N' = N\<close>
+    using NN by auto
+qed
+*)
+
 theorem dpll\<^sub>\<T>_partial_correct:
   assumes run: \<open>dpll\<^sub>\<T>_partial \<T>_solver ([], N) = (M, N')\<close> and
        solver: \<open>\<T>_solver_correct \<T>_solver N\<close>
