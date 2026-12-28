@@ -2,7 +2,8 @@ session CDCL_T = CDCL +
   theories
     Theory_Intf
     Theory_Models
-    DPLL_T
+    Theory_Abstraction
+    DPLL_T  
     DPLL_T_Implementation
     CDCL_T
     CDCL_T_Implementation
@@ -14,7 +15,6 @@ session CDCL_MIA in "CDCL_MIA" = MIA_Tactic +
   theories
     CDCL_MIA_Atoms
     CDCL_MIA_Interp
-    CDCL_MIA_Interp_Abs
     CDCL_MIA_Preprocessing
     CDCL_MIA_Implementation
     DPLL_MIA_Implementation

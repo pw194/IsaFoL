@@ -2,9 +2,11 @@ theory CDCL_MIA_Implementation_Abs
   imports CDCL_MIA_Abstraction CDCL_T.CDCL_T_Implementation
 begin
 
-interpretation cdcl_mia_abs: cdcl\<^sub>\<T>_impl theory_entails_clauses_mia_abs theory_consistency_mia_abs
-  \<open>Ctx (int_vars_set Is) \<phi>\<close> for Is and \<phi> :: \<open>nat \<Rightarrow> var mia_atom\<close>
-  using ax1_abs ax2_abs ax3_abs by unfold_locales
+interpretation cdcl_mia_abs: cdcl\<^sub>\<T>_impl
+  \<open>mia_abs.abs.theory_entails \<phi>\<close> \<open>mia_abs.abs.theory_consistency \<phi>\<close>
+  \<open>mia_models (int_vars_set Is)\<close>
+  for Is and \<phi> :: \<open>nat \<Rightarrow> var mia_atom\<close>
+  by unfold_locales
 
 definition cdcl_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
   \<open>cdcl_mia c Is F = (let II = int_vars_of_list Is;
@@ -29,13 +31,13 @@ proof -
     using run by (auto simp: run_cdcl\<^sub>\<T>_partial_def)
   have dist: \<open>\<forall>C \<in> set (map remdups N). distinct C\<close>
     by auto
-  have init: \<open>cdcl_mia_abs.inv\<^sub>\<T> II \<phi> ([], map remdups N, [], None)\<close>
+  have init: \<open>cdcl_mia_abs.inv\<^sub>\<T> \<phi> II ([], map remdups N, [], None)\<close>
     using cdcl_mia_abs.init\<^sub>\<T>_inv\<^sub>\<T>[OF dist] by auto
-  have \<open>cdcl_mia_abs.\<T>_solver_correct II \<phi> (mia_\<T>_solver_abs\<^sub>C c II \<phi>) N\<close>
+  have \<open>mia_\<T>_solver_correct_abs (int_vars_set II) \<phi> (mia_\<T>_solver_abs\<^sub>C c II \<phi>) N\<close>
     using mia_solver_abs_correct[OF ren inj] by auto
-  then have solver: \<open>cdcl_mia_abs.\<T>_solver_correct II \<phi> (mia_\<T>_solver_abs\<^sub>C c II \<phi>) (map remdups N)\<close>
+  then have solver: \<open>mia_\<T>_solver_correct_abs (int_vars_set II) \<phi> (mia_\<T>_solver_abs\<^sub>C c II \<phi>) (map remdups N)\<close>
     by (simp add: cdcl_mia_abs.\<T>_solver_correct_remdups)
-  have NN: \<open>map remdups N = N'\<close> and inv: \<open>cdcl_mia_abs.inv\<^sub>\<T> II \<phi> (M, N', U, E)\<close>
+  have NN: \<open>map remdups N = N'\<close> and inv: \<open>cdcl_mia_abs.inv\<^sub>\<T> \<phi> II (M, N', U, E)\<close>
     using cdcl_mia_abs.cdcl\<^sub>\<T>_partial_wf_induct[OF refl refl init solver run'] by blast+
   have \<open>consistent_interp (lits_of_l (trail (toS (M, N', U, E))))\<close>
     using inv
@@ -44,9 +46,9 @@ proof -
   then show \<open>consistent_interp (set (map lit_of M))\<close>
     by (metis lits_of_map_convert set_lit_of_is_lits_of_l toS.simps trail.simps)
   define S where \<open>S = (M, N', U, E)\<close>
-  have invS: \<open>cdcl_mia_abs.inv\<^sub>\<T> II \<phi> S\<close>
+  have invS: \<open>cdcl_mia_abs.inv\<^sub>\<T> \<phi> II S\<close>
     using inv unfolding S_def by auto
-  have strange: \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (cdcl_mia_abs.abs_state II \<phi> (toS S))\<close>
+  have strange: \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (cdcl_mia_abs.abs_state \<phi> II (toS S))\<close>
     using invS unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def by blast
   have atmS: \<open>atm_of ` set (map lit_of (raw_trail S)) \<subseteq> atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
     using strange unfolding cdcl\<^sub>W_restart_mset.no_strange_atm_def lits_of_def
@@ -80,16 +82,16 @@ proof -
     using rename_abstract[OF abs] inj_on_abstract[OF abs] 
           final_trail_abs[of \<open>(!) atms\<close> N II F c M N' U E]
     using I_def Ms_def run by blast+ 
-  then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit (\<B>2\<T> (nth atms) L)\<close>
+  then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit (map_literal (nth atms) L)\<close>
       using no_EQ_renamed_trail rename_abstract[OF abs]
       using I_def by metis 
     have integral: \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and
-              all: \<open>\<forall>L\<in>set Ms. holds_lit (of_rat_val v) \<beta> (\<B>2\<T> ((!) atms) L)\<close>
+              all: \<open>\<forall>L\<in>set Ms. mia_holds_lit (of_rat_val v) \<beta> (map_literal ((!) atms) L)\<close>
       using mia_\<T>_solver_abs_sound[OF vals] consistent_renamed_trail 
         cons atms inj_on_abstract[OF abs] using no_EQ by blast+ 
   then have 1: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, set Is)\<close>
     using I_def II_def by auto
-  have solver: \<open>cdcl_mia_abs.\<T>_solver_correct II (nth atms) (mia_\<T>_solver_abs\<^sub>C c II (nth atms)) N\<close>
+  have solver: \<open>mia_\<T>_solver_correct_abs (int_vars_set II) (nth atms) (mia_\<T>_solver_abs\<^sub>C c II (nth atms)) N\<close>
     using rename_abstract[OF abs] inj_on_abstract[OF abs] mia_solver_abs_correct I_def by blast
   have \<open>conflicting (toS (M, N', U, E)) = None\<close>
     using raw_conflicting_conv raw_conflicting_noTrue_iff_toS no_conf by blast
@@ -99,7 +101,7 @@ proof -
     by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)
   then have sat: \<open>\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms\<close>
     using asm by (auto simp: true_annots_true_cls true_clss_def true_cls_def)
-  then have sat_abs: \<open>\<forall>C \<in> set N. \<exists>L \<in> set C. holds_lit (of_rat_val v) \<beta> (\<B>2\<T> (nth atms) L)\<close>
+  then have sat_abs: \<open>\<forall>C \<in> set N. \<exists>L \<in> set C. mia_holds_lit (of_rat_val v) \<beta> (map_literal (nth atms) L)\<close>
     using all by blast
   then have holds_N: \<open>holds_cnf (of_rat_val v) \<beta> (rename_clauses (nth atms) N)\<close>
     unfolding holds_cnf_def by (auto simp: rename_clauses_def rename_clause_def)
@@ -137,18 +139,18 @@ proof
     using rename_abstract[OF abs] inj_on_abstract[OF abs] 
           final_trail_abs[of \<open>(!) atms\<close> N II F c M N' U E]
     using I_def Ms_def run by blast+ 
-  then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit (\<B>2\<T> (nth atms) L)\<close>
+  then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit (map_literal (nth atms) L)\<close>
     using no_EQ_renamed_trail rename_abstract[OF abs]
     using I_def by metis
   have dist: \<open>\<forall>C \<in> set (map remdups N). distinct C\<close>
     by auto 
-  have solver: \<open>cdcl_mia_abs.\<T>_solver_correct II (nth atms) (mia_\<T>_solver_abs\<^sub>C c II (nth atms)) N\<close>
+  have solver: \<open>mia_\<T>_solver_correct_abs (int_vars_set II) (nth atms) (mia_\<T>_solver_abs\<^sub>C c II (nth atms)) N\<close>
     using rename_abstract[OF abs] inj_on_abstract[OF abs] mia_solver_abs_correct I_def by blast
-  have models: \<open>\<forall>C \<in># (clss_of N). \<exists>L \<in># C. holds_lit v \<beta> (\<B>2\<T> (nth atms) L)\<close>
+  have models: \<open>\<forall>C \<in># (clss_of N). \<exists>L \<in># C. mia_holds_lit v \<beta> (map_literal (nth atms) L)\<close>
     using clauses by (auto simp: holds_cnf_def rename_clauses_def rename_clause_def)
-  have sat_t: \<open>cdcl_mia_abs.satisfiable\<^sub>\<T> II (nth atms) (set_mset (clss_of N))\<close>
-    using theory_mia_abs.satisfiable\<^sub>\<T>_iff_model[of \<open>(Ctx (int_vars_set II) (nth atms))\<close>] integral
-          models I_def models by (auto; metis (no_types, lifting) image_set set_mset_mset) 
+  have sat_t: \<open>mia_abs.abs.satisfiable\<^sub>\<T> (nth atms) (int_vars_set II) (set_mset (clss_of N))\<close>
+    unfolding mia_abs.abs.satisfiable\<^sub>\<T>_iff_model mia_abs.abs_holds_lit_iff
+    using I_def integral mem_mia_models models by blast
   show \<open>False\<close> proof(cases \<open>E \<noteq> None\<close>)
     case True
     then have \<open>conflicting (toS (M, N', U, E)) \<noteq> None\<close>
@@ -164,8 +166,8 @@ proof
     have none: \<open>E = None\<close> using False by auto 
     then have \<open>conflicting (toS (M, N', U, E)) = None\<close> 
       using raw_conflicting_conv raw_conflicting_noTrue_iff_toS by blast
-    then have H: \<open>theory_consistency_mia_abs (lits_of_l (trail (toS (M, N', U, E)))) (Ctx (int_vars_set II) ((!) atms))\<close>
-      using  cdcl_mia_abs.run_cdcl\<^sub>\<T>_partial_correct[OF run solver] I_def by fastforce
+    then have H: \<open>mia_abs.abs.consistency (int_vars_set II) (nth atms) (lits_of_l (trail (toS (M, N', U, E))))\<close>
+      using cdcl_mia_abs.run_cdcl\<^sub>\<T>_partial_correct[OF run solver] I_def by fastforce
     have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
       by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)
     then show ?thesis using mia_\<T>_solver_abs_complete[OF vals no_EQ]

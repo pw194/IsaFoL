@@ -2,8 +2,14 @@ theory CDCL_MIA_Implementation
   imports CDCL_MIA_Preprocessing CDCL_T.CDCL_T_Implementation
 begin
 
-interpretation cdcl_mia: cdcl\<^sub>\<T>_impl theory_entails_clauses_mia theory_consistency_mia \<open>int_vars_set Is\<close> for Is
-  using ax1 ax2 ax3 by unfold_locales
+(*
+interpretation dpll_mia: dpll\<^sub>\<T>_impl mia.theory_entails mia.theory_consistency
+  \<open>mia_models (int_vars_set Is)\<close> for Is
+  by unfold_locales
+*)
+interpretation cdcl_mia: cdcl\<^sub>\<T>_impl mia.theory_entails mia.theory_consistency
+  \<open>mia_models (int_vars_set Is)\<close> for Is
+  by unfold_locales
 
 (*Compared to dpll we can use the conflict component to do the SAT / UNSAT check!*)
 definition cdcl_mia :: \<open>'c :: lira_solver_config \<Rightarrow> var list \<Rightarrow> var mia_formula \<Rightarrow> ((nat \<Rightarrow> rat) \<times> (nat \<Rightarrow> bool)) option\<close> where
@@ -30,9 +36,9 @@ proof -
     by auto
   have init: \<open>cdcl_mia.inv\<^sub>\<T> II ([], map remdups N, [], None)\<close>
     using cdcl_mia.init\<^sub>\<T>_inv\<^sub>\<T>[OF dist] by auto
-  have \<open>cdcl_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) N\<close>
+  have \<open>mia_\<T>_solver_correct (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) N\<close>
     using mia_solver_correct N by auto
-  then have solver: \<open>cdcl_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) (map remdups N)\<close>
+  then have solver: \<open>mia_\<T>_solver_correct (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) (map remdups N)\<close>
     by (simp add: cdcl_mia.\<T>_solver_correct_remdups)
   have NN: \<open>map remdups N = N'\<close> and inv: \<open>cdcl_mia.inv\<^sub>\<T> II (M, N', U, E)\<close>
     using cdcl_mia.cdcl\<^sub>\<T>_partial_wf_induct[OF refl refl init solver run'] by blast+
@@ -78,17 +84,17 @@ proof -
     using final_trail[of N II F c M N'] I_def Ms_def N_def run by blast+
   then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close>
       using no_EQ_preprocess_trail[of Ms] atms using I_def N_def by auto 
-  have holds: \<open>\<forall>L \<in> set Ms. holds_lit (of_rat_val v) \<beta> L\<close> and
+  have holds: \<open>\<forall>L \<in> set Ms. mia_holds_lit (of_rat_val v) \<beta> L\<close> and
        integral: \<open>wf_integral (of_rat_val v) I\<close>
     using mia_\<T>_solver_sound[OF vals[symmetric] cons no_EQ] I_def by auto
   then have 1: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, set Is)\<close>
     using I_def II_def by auto
-  have solver: \<open>cdcl_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) N\<close>
+  have solver: \<open>mia_\<T>_solver_correct I (mia_\<T>_solver\<^sub>C c II) N\<close>
     by (simp add: I_def N_def mia_solver_correct)
   have \<open>conflicting (toS (M, N', U, E)) = None\<close>     
     using raw_conflicting_conv raw_conflicting_noTrue_iff_toS no_conf by blast 
   then have asm: \<open>trail (toS (M, N', U, E)) \<Turnstile>asm clss_of N\<close>
-    using cdcl_mia.run_cdcl\<^sub>\<T>_partial_correct[OF run solver] no_conf by auto
+    using cdcl_mia.run_cdcl\<^sub>\<T>_partial_correct[OF run, of \<open>II\<close>] no_conf I_def solver by auto 
   have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
     by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)
   then have sat: \<open>\<forall>C \<in> set N. \<exists>L \<in> set C. L \<in> set Ms\<close>
@@ -124,19 +130,19 @@ proof
   then have no_EQ: \<open>\<forall>L\<in>set Ms. \<not> is_EQ_lit L\<close>
     using no_EQ_preprocess_trail[of Ms] atms using I_def N_def by auto 
   have dist: \<open>\<forall>C \<in> set (map remdups N). distinct C\<close> by (simp add: N_def)
-  have solver: \<open>cdcl_mia.\<T>_solver_correct II (mia_\<T>_solver\<^sub>C c II) N\<close>
+  have solver: \<open>mia_\<T>_solver_correct I (mia_\<T>_solver\<^sub>C c II) N\<close>
     using mia_solver_correct by (auto simp: N_def I_def)
-  have models: \<open>\<forall>C \<in># mset `# mset N. \<exists>L \<in># C. holds_lit v \<beta> L\<close>
+  have models: \<open>\<forall>C \<in># mset `# mset N. \<exists>L \<in># C. mia_holds_lit v \<beta> L\<close>
     using clauses by (auto simp: holds_cnf_def)
-  then have sat_t: \<open>cdcl_mia.satisfiable\<^sub>\<T> II (set_mset (clss_of N))\<close>
-    using theory_mia.satisfiable\<^sub>\<T>_iff_model[of \<open>int_vars_set II\<close> \<open>clss_of N\<close>] models integral
+  then have sat_t: \<open>mia.satisfiable\<^sub>\<T> I (set_mset (clss_of N))\<close>
+    using mia_satisfiable\<^sub>\<T>_iff_model[of \<open>int_vars_set II\<close> \<open>clss_of N\<close>] models integral
     unfolding I_def by auto
   show \<open>False\<close> proof(cases \<open>E \<noteq> None\<close>)
     case True
     then have \<open>conflicting (toS (M, N', U, E)) \<noteq> None\<close>
       using raw_conflicting_conv raw_conflicting_noTrue_iff_toS by blast 
     then show ?thesis 
-      using sat_t cdcl_mia.run_cdcl\<^sub>\<T>_partial_correct[OF run solver] by auto
+      using sat_t cdcl_mia.run_cdcl\<^sub>\<T>_partial_correct[OF run, of \<open>II\<close>] solver I_def by auto
   next
     case False
     then have vals: \<open>mia_\<T>_solver c II Ms = None\<close>
@@ -145,8 +151,8 @@ proof
     have none: \<open>E = None\<close> using False by auto 
     then have \<open>conflicting (toS (M, N', U, E)) = None\<close> 
       using raw_conflicting_conv raw_conflicting_noTrue_iff_toS by blast
-    then have H: \<open>theory_consistency_mia (lits_of_l (trail (toS (M, N', U, E)))) I\<close>
-      using cdcl_mia.run_cdcl\<^sub>\<T>_partial_correct[OF run solver] I_def by fastforce 
+    then have H: \<open>mia_theory_consistency (lits_of_l (trail (toS (M, N', U, E)))) I\<close>
+      using cdcl_mia.run_cdcl\<^sub>\<T>_partial_correct[OF run] solver I_def by fastforce 
     have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
       by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)
     then show ?thesis using mia_\<T>_solver_complete[OF vals no_EQ]
