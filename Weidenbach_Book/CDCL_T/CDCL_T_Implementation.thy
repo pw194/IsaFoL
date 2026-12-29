@@ -393,7 +393,7 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
       by (metis consistent_interp_def consistent_interp_subset consistent_interp_tautology in_image_uminus_uminus list.set_map lits_of_def set_remdups) 
     have in_conf: \<open>?D \<in># conflicting_clss (toS S)\<close> 
       unfolding conflicting_clss_def weight\<^sub>\<T>_def theory_entailed_clauses_def set_mset_simple_clss_theory simple_clss_def 
-      using h1 h2 h3 tent by auto 
+      using h1 h2 h3 tent by auto (*TODO*)
 
     (*The clause is falsified*)
     have \<open>(trail (toS S)) = map convert M\<close>
@@ -589,7 +589,7 @@ proof
         have atm: \<open>atm_of ` set (map lit_of (raw_trail S)) \<subseteq> atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
           using strange unfolding cdcl\<^sub>W_restart_mset.no_strange_atm_def lits_of_def by (force simp: cdcl\<^sub>W_restart_mset_state image_image)
         have tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {# C #}\<close> using 1 set_mset_simple_clss_theory
-          by (auto simp: conflicting_clss_def theory_entailed_clauses_def simple_clss_theory_def)
+          by (auto simp: conflicting_clss_def theory_entailed_clauses_def simple_clss_theory_def) (*TODO*)
         have atms: \<open>atms_of C \<subseteq> atm_of ` (set (map lit_of (raw_trail S)))\<close> using 3 inv 
           unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.no_strange_atm_def
           apply (cases S) apply (auto simp: cdcl\<^sub>W_restart_mset_state)

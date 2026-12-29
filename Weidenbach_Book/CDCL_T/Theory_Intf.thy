@@ -80,6 +80,41 @@ lemma atms_of_mm_simple_clss_theory_subset:
 lemma simple_clss_theory_distinct_mset_mset: \<open>distinct_mset_mset (simple_clss_theory N)\<close>
   by (simp add: distinct_mset_set_def set_mset_simple_clss_theory simple_clss_def)
 
+text 
+\<open>
+  For CDCL, I am using an alternative form that contains all the clauses which are entailed by
+  the theory together with N. This should in effect allow us to use the negated decisions as
+  the learned clause for a theory conflict, which is generally much less memory heavy than the
+  entire trail of arithmetic constraints. it is by no means better for the search, but using this
+  definition gives us more expressiveness and allows more clauses to work.
+\<close>
+
+definition simple_clss_theory_mod_N :: \<open>'v clauses \<Rightarrow> 'v clauses\<close> where
+  \<open>simple_clss_theory_mod_N N = mset_set {C \<in> (simple_clss (atms_of_mm N)). (N + simple_clss_theory N) \<Turnstile>pm C}\<close>
+
+lemma simple_clss_theory_mod_N_finite: \<open>finite ({C \<in> (simple_clss (atms_of_mm N)). (N + simple_clss_theory N) \<Turnstile>pm C})\<close>
+  by (simp add: simple_clss_finite)
+  
+lemma simple_clss_theory_mod_N_distinct: \<open>distinct_mset (simple_clss_theory_mod_N N)\<close>
+  by (simp add: simple_clss_theory_mod_N_def)
+
+lemma set_mset_simple_clss_theory_mod_N:
+  \<open>set_mset (simple_clss_theory_mod_N N) = {C \<in> (simple_clss (atms_of_mm N)). (N + simple_clss_theory N) \<Turnstile>pm C}\<close>
+  by (simp add: simple_clss_finite simple_clss_theory_mod_N_def simple_clss_theory_distinct)
+
+lemma atms_of_mm_simple_clss_theory_mod_N_subset:
+  \<open>atms_of_mm (simple_clss_theory_mod_N N) \<subseteq> atms_of_mm N\<close>
+  by (auto simp: set_mset_simple_clss_theory_mod_N simple_clss_def atms_of_ms_def)
+
+lemma simple_clss_theory_mod_N_distinct_mset_mset: \<open>distinct_mset_mset (simple_clss_theory_mod_N N)\<close>
+  by (simp add: distinct_mset_set_def set_mset_simple_clss_theory_mod_N simple_clss_def)
+
+lemma simple_clss_theory_subset_mod_N: \<open>set_mset (simple_clss_theory N) \<subseteq> set_mset (simple_clss_theory_mod_N N)\<close>
+  by (auto simp: simple_clss_finite simple_clss_theory_def simple_clss_theory_mod_N_def simple_clss_theory_finite simple_clss_theory_mod_N_finite) 
+
+lemma simple_clss_theory_subset_ms_mod_N: \<open>simple_clss_theory N \<subseteq># simple_clss_theory_mod_N N\<close>
+  using distinct_subseteq_iff simple_clss_theory_distinct simple_clss_theory_subset_mod_N by blast
+
 subsection \<open>Consistency and Entailment Lemmas\<close>
 
 lemma theory_conflict_trail:
@@ -198,6 +233,44 @@ lemma satisfiable\<^sub>\<T>_is_satisfiable_with_lemmas:
   assumes \<open>satisfiable\<^sub>\<T> (set_mset N)\<close>
   shows \<open>satisfiable (set_mset (N + simple_clss_theory N))\<close>
     using assms unsatisfiable_with_lemmas_unsatisfiable\<^sub>\<T> by auto
+
+text \<open>This bridge made some lemmas in CDCL_T easier and prevents duplicated proofs\<close>
+
+lemma theory_lemmas_sat_iff_mod_N_sat: \<open>satisfiable (set_mset (N + simple_clss_theory N)) 
+            \<longleftrightarrow> satisfiable (set_mset (N + simple_clss_theory_mod_N N))\<close> (is \<open>?A \<longleftrightarrow> ?B\<close>)
+proof
+  assume \<open>?A\<close>
+  then obtain I where sat: \<open>I \<Turnstile>sm N + simple_clss_theory N\<close> and 
+                     cons: \<open>consistent_interp I\<close> and
+                    total: \<open>total_over_m I (set_mset (N + simple_clss_theory N))\<close>
+    by (auto simp: satisfiable_def)
+  then have H1: \<open>\<forall>C \<in># N. I \<Turnstile> C\<close> and H2: \<open>\<forall>C \<in># simple_clss_theory N. I \<Turnstile> C\<close>
+    by (auto simp: true_clss_def)
+  have \<open>\<forall>C \<in># simple_clss_theory_mod_N N. I \<Turnstile> C\<close> 
+  proof
+    fix C
+    assume \<open>C \<in># simple_clss_theory_mod_N N\<close>
+    then have ent: \<open>(N + simple_clss_theory N) \<Turnstile>pm C\<close> and 
+             atms: \<open>atms_of C \<subseteq> atms_of_mm N\<close>
+      by (auto simp: set_mset_simple_clss_theory_mod_N simple_clss_def)
+    have \<open>atms_of C \<subseteq> atm_of ` I\<close>
+      using atms total 
+      by (metis atms_of_s_def mset_subset_eq_add_left set_mset_mono subsetD subsetI total_over_m_atms_incl total_over_m_subset) 
+    then show \<open>I \<Turnstile> C\<close> 
+      using cons ent sat true_clss_cls_def total 
+      by (metis Un_subset_iff atms_of_ms_singleton atms_of_ms_union atms_of_s_def total_over_m_alt_def)
+  qed
+  then have \<open>I \<Turnstile>sm N + simple_clss_theory_mod_N N\<close>
+    using sat true_clss_def by fastforce 
+  then show \<open>?B\<close>
+    using cons by (meson satisfiable_carac' satisfiable_def)  
+next
+  assume \<open>?B\<close>
+  then show \<open>?A\<close>
+    unfolding satisfiable_def
+    using simple_clss_theory_subset_ms_mod_N 
+    by (meson set_mset_mono subset_mset.add_left_mono total_over_m_subset true_clss_mono)
+qed
 
 subsection \<open>Theory solvers\<close>
 text 

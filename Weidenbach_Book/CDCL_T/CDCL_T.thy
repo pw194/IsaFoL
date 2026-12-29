@@ -55,7 +55,7 @@ text
   I omitted.
 \<close>
 definition theory_entailed_clauses :: \<open>'v clauses \<Rightarrow> unit \<Rightarrow> 'v clauses\<close> where
-  \<open>theory_entailed_clauses N _ = simple_clss_theory N\<close>
+  \<open>theory_entailed_clauses N _ = simple_clss_theory_mod_N N\<close>
 
 text \<open>I added this definition due to simplifier loops. Isabelle will not unfold it on its own.\<close>
 definition weight\<^sub>\<T> :: \<open>'st \<Rightarrow> unit\<close> where
@@ -80,11 +80,11 @@ sublocale conflict_driven_clause_learning_with_adding_init_clause_bound\<^sub>W_
 
 lemma atms_of_conflicting_clss\<^sub>\<T>: \<open>atms_of_mm (conflicting_clss S) \<subseteq> atms_of_mm (init_clss S)\<close> 
   unfolding conflicting_clss_def theory_entailed_clauses_def
-  by (simp add: atms_of_mm_simple_clss_theory_subset)
+  by (simp add: atms_of_mm_simple_clss_theory_mod_N_subset)
 
 lemma distinct_mset_mset_conflicting_clss\<^sub>\<T>: \<open>distinct_mset_mset (conflicting_clss S)\<close>
   unfolding conflicting_clss_def theory_entailed_clauses_def
-  by (simp add: simple_clss_theory_distinct_mset_mset)
+  by (simp add: simple_clss_theory_mod_N_distinct_mset_mset)
 
 sublocale conflict_driven_clause_learning_with_adding_init_clause_bound\<^sub>W_ops where
   state_eq = state_eq and
@@ -109,7 +109,7 @@ sublocale conflict_driven_clause_learning_with_adding_init_clause_bound\<^sub>W_
 subsection \<open>Invariants\<close>
 text 
 \<open>
-  Different to DPLL(\<T>) where we had \<open>dpll\<^sub>w_all_inv\<close> as our only invariant, in CDCL we can express
+  Different to DPLL(\<T>) where we had \<open>dpll\<^sub>w_all_inv\<close> as our only invariants, in CDCL we can express
   many different additional invariants. The following are three of them that I required to state
   the subsequent lemmas and theorems that come after it.
 
@@ -154,7 +154,7 @@ text
 \<close>
 \<close>
 
-lemma abs_state_helper: \<open>abs_state (init_state N) = ([], N + simple_clss_theory N , {#}, None)\<close>
+lemma abs_state_helper: \<open>abs_state (init_state N) = ([], N + simple_clss_theory_mod_N N , {#}, None)\<close>
   by (auto simp: abs_state_def conflicting_clss_def theory_entailed_clauses_def)
 
 lemma all_struct_inv_init:
@@ -165,7 +165,7 @@ lemma all_struct_inv_init:
   subgoal by (auto simp: cdcl\<^sub>W_restart_mset.no_strange_atm_def cdcl\<^sub>W_restart_mset_state)
   subgoal by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def cdcl\<^sub>W_restart_mset_state)
   subgoal by (auto simp: cdcl\<^sub>W_restart_mset.no_strange_atm_def cdcl\<^sub>W_restart_mset_state)
-  subgoal using assms simple_clss_theory_distinct_mset_mset by (auto simp: cdcl\<^sub>W_restart_mset.distinct_cdcl\<^sub>W_state_def cdcl\<^sub>W_restart_mset_state)
+  subgoal using assms simple_clss_theory_mod_N_distinct_mset_mset by (auto simp: cdcl\<^sub>W_restart_mset.distinct_cdcl\<^sub>W_state_def cdcl\<^sub>W_restart_mset_state)
   subgoal by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_conflicting_def cdcl\<^sub>W_restart_mset_state)
   subgoal by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clause_def cdcl\<^sub>W_restart_mset_state)
   subgoal by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clause_def cdcl\<^sub>W_restart_mset.reasons_in_clauses_def cdcl\<^sub>W_restart_mset_state)
@@ -291,10 +291,10 @@ text
 theorem cdcl\<^sub>\<T>_final_state:
   assumes full: \<open>full cdcl_bnb_stgy (init_state N) T\<close> and 
           distinct: \<open>distinct_mset_mset N\<close>
-  shows \<open>(conflicting T = Some {#} \<and> unsatisfiable (set_mset (N + simple_clss_theory N))) \<or> 
-          (conflicting T = None \<and> trail T \<Turnstile>asm N + simple_clss_theory N \<and> consistent_interp (lits_of_l (trail T)))\<close>
+  shows \<open>(conflicting T = Some {#} \<and> unsatisfiable (set_mset (N + simple_clss_theory_mod_N N))) \<or> 
+          (conflicting T = None \<and> trail T \<Turnstile>asm N + simple_clss_theory_mod_N N \<and> consistent_interp (lits_of_l (trail T)))\<close>
   using full_cdcl_bnb_final_state_conclusive[OF full all_struct_inv_init bnb_stgy_inv_init learned_clauses_entailed_init]
-  conflicting_clss_def distinct init_state_clss theory_entailed_clauses_def by auto 
+  conflicting_clss_def distinct init_state_clss theory_entailed_clauses_def by auto
 
 theorem cdcl\<^sub>\<T>_sound:
   assumes full: \<open>full cdcl_bnb_stgy (init_state N) T\<close> and 
@@ -303,13 +303,13 @@ theorem cdcl\<^sub>\<T>_sound:
          (conflicting T = None \<and> trail T \<Turnstile>asm N \<and> lits_of_l (trail T) \<Turnstile>\<^sub>\<T> P \<and>
           satisfiable\<^sub>\<T> (set_mset N))\<close> (is \<open>?A \<or> ?B\<close>)
 proof -
-  have H: \<open>(conflicting T = Some {#} \<and> unsatisfiable (set_mset (N + simple_clss_theory N))) \<or> 
-          (conflicting T = None \<and> trail T \<Turnstile>asm N + simple_clss_theory N \<and> consistent_interp (lits_of_l (trail T)))\<close> (is \<open>?C \<or> ?D\<close>)
+  have H: \<open>(conflicting T = Some {#} \<and> unsatisfiable (set_mset (N + simple_clss_theory_mod_N N))) \<or> 
+          (conflicting T = None \<and> trail T \<Turnstile>asm N + simple_clss_theory_mod_N N \<and> consistent_interp (lits_of_l (trail T)))\<close> (is \<open>?C \<or> ?D\<close>)
     by (rule cdcl\<^sub>\<T>_final_state[OF full distinct])
   then have atms: \<open>atm_of ` lits_of_l (trail T) \<subseteq> atms_of_mm N\<close>
      using full_bnb_stgy_atms_subset[OF full distinct] by auto
   have \<open>?A\<close> if I1: \<open>?C\<close>
-    using unsatisfiable_with_lemmas_unsatisfiable\<^sub>\<T>[of N] I1 by auto
+    using theory_lemmas_sat_iff_mod_N_sat unsatisfiable_with_lemmas_unsatisfiable\<^sub>\<T>[of N] I1 by auto
   moreover have \<open>?B\<close> if I2: \<open>?D\<close>
   proof -
     have asm: \<open>(trail T) \<Turnstile>asm N\<close>
@@ -325,9 +325,11 @@ proof -
                                ent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}\<close> and 
                             simple: \<open>C \<in> simple_clss (atm_of ` lits_of_l (trail T))\<close>
         using theory_conflict_trail I2 by blast 
-      have \<open>C \<in># simple_clss_theory N\<close>
-        unfolding simple_clss_theory_def using simple_clss_mono[OF atms]
-        using ent simple simple_clss_theory_finite by auto  
+      have \<open>C \<in># simple_clss_theory_mod_N N\<close>
+        unfolding simple_clss_theory_mod_N_def 
+        using simple_clss_mono[OF atms]
+         ent simple simple_clss_theory_mod_N_finite
+         set_mset_simple_clss_theory by auto  
       then have \<open>lits_of_l (trail T) \<Turnstile> C\<close>
         using I2 by (metis true_annot_def true_annots_def union_iff) 
       then show \<open>False\<close>
@@ -367,7 +369,7 @@ text
 \<open>
   There was not yet any termination proof to be found in \<^file>\<open>CDCL_W_Bound.thy\<close>. The main idea is to
   re-use an existing measure: \<^term>\<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_restart_measure\<close> which is defined as
-  follows (more precisely we consider a lexicographic order on lists with three elements):
+  follows (more precisely we consider a lexicographic order on lists of length exactly three):
 
     \<open>fun cdcl\<^sub>W_restart_measure where
        cdcl\<^sub>W_restart_measure S =
