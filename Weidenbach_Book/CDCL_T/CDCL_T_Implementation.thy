@@ -182,6 +182,12 @@ abbreviation inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rig
 
 abbreviation stgy_step\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
   \<open>stgy_step\<^sub>\<T> S T \<equiv> cdcl_bnb_stgy (toS S) (toS T)\<close>
+
+(*Moreover, these translation lemmas can help as I often end up mixing up state and entailment
+  definitions in various forms, which is extremely bad for automation...*)
+lemma init_clss_raw_init_clss: \<open>init_clss (toS S) = clss_of (raw_init_clss S)\<close>
+  by (cases S; auto simp: init_clss.simps)
+
 (*------------------------------------------------------------------------------------------------*)
 
 subsubsection \<open>Concrete steps are abstract steps\<close>
@@ -391,9 +397,14 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
     have h3: \<open>\<not>tautology ?D\<close>
       using sub cons
       by (metis consistent_interp_def consistent_interp_subset consistent_interp_tautology in_image_uminus_uminus list.set_map lits_of_def set_remdups) 
-    have in_conf: \<open>?D \<in># conflicting_clss (toS S)\<close> 
-      unfolding conflicting_clss_def weight\<^sub>\<T>_def theory_entailed_clauses_def set_mset_simple_clss_theory simple_clss_def 
-      using h1 h2 h3 tent by auto (*TODO*)
+    have \<open>?D \<in># (simple_clss_theory (init_clss (toS S)))\<close>
+      unfolding simple_clss_theory_def
+      using h1 h2 h3 tent 
+      using set_mset_simple_clss_theory simple_clss_theory_def 
+      by (metis (lifting) ext mem_Collect_eq simple_clss_def)   
+    then have in_conf: \<open>?D \<in># conflicting_clss (toS S)\<close> 
+      unfolding conflicting_clss_def weight\<^sub>\<T>_def theory_entailed_clauses_def
+      using simple_clss_theory_subset_mod_N by auto 
 
     (*The clause is falsified*)
     have \<open>(trail (toS S)) = map convert M\<close>
@@ -459,9 +470,9 @@ proof (rule ccontr, cases S, cases "raw_conflicting S", goal_cases)
 next
   case (2 M N U E C) note bt = this(1) and S = this(2) and confl = this(3)
   have E: "E = Some C" using S confl by auto
-  have ns': \<open>no_step (cdcl\<^sub>W_restart_mset.skip) (abs_state (toS S))\<close> \<open>no_step (cdcl\<^sub>W_restart_mset.resolve) (abs_state (toS S))\<close>
-    apply (simp add: do_skip_step_no_absI ns(1))
-    by (simp add: do_resolve_step_no_absI ns(2))
+  have ns': \<open>no_step (cdcl\<^sub>W_restart_mset.skip) (abs_state (toS S))\<close> 
+            \<open>no_step (cdcl\<^sub>W_restart_mset.resolve) (abs_state (toS S))\<close>
+    by (simp add: do_skip_step_no_absI ns(1), simp add: do_resolve_step_no_absI ns(2))
   then obtain T' where \<open>cdcl\<^sub>W_restart_mset.simple_backtrack (abs_state (toS S)) T'\<close>
     using cdcl\<^sub>W_restart_mset.no_analyse_backtrack_Ex_simple_backtrack[of \<open>abs_state (toS S)\<close>]
       backtrack_backtrack[of \<open>toS S\<close>] bt inv ns unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def
@@ -554,6 +565,7 @@ qed
 lemma do_conflict_opt_step_no: 
   assumes st: \<open>do_conflict_opt_step \<T>_solver S = S\<close> and
       no_dec: \<open>no_step decide (toS S)\<close> and
+      no_conf: \<open>no_step conflict (toS S)\<close> and
          inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
       solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
   shows \<open>no_step conflict_opt (toS S)\<close> 
@@ -573,8 +585,7 @@ proof
       then have \<open>do_conflict_opt_step \<T>_solver S = S\<close> by auto
       then have \<open>(conflicting (toS S)) \<noteq> None \<or> (\<T>_solver (map lit_of (raw_trail S)) = None)\<close>
         unfolding do_conflict_opt_step_def 
-        apply (cases S; auto split: prod.splits) 
-        using 2 by (auto simp: cdcl\<^sub>W_restart_mset_state)
+        by (cases S; auto split: prod.splits; use 2 in auto; simp add: cdcl\<^sub>W_restart_mset_state)
       then show \<open>False\<close> proof (elim disjE)
         assume \<open>conflicting (toS S) \<noteq> None\<close>
         then show \<open>False\<close> using 2 by auto
@@ -582,30 +593,92 @@ proof
         assume none: \<open>\<T>_solver (map lit_of (raw_trail S)) = None\<close>
         have cons: \<open>consistent_interp (set (map lit_of (raw_trail S)))\<close> 
           using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def 
-              cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def apply (cases S; auto simp: cdcl\<^sub>W_restart_mset_state)
-          by (metis image_set lits_of_map_convert lits_of_def)
+              cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv_def 
+          by (cases S; auto simp: cdcl\<^sub>W_restart_mset_state; metis image_set lits_of_map_convert lits_of_def)
         have strange: \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (abs_state (toS S))\<close>
           using inv unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def by auto
-        have atm: \<open>atm_of ` set (map lit_of (raw_trail S)) \<subseteq> atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
-          using strange unfolding cdcl\<^sub>W_restart_mset.no_strange_atm_def lits_of_def by (force simp: cdcl\<^sub>W_restart_mset_state image_image)
-        have tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {# C #}\<close> using 1 set_mset_simple_clss_theory
-          by (auto simp: conflicting_clss_def theory_entailed_clauses_def simple_clss_theory_def) (*TODO*)
-        have atms: \<open>atms_of C \<subseteq> atm_of ` (set (map lit_of (raw_trail S)))\<close> using 3 inv 
+        have atms_trail: \<open>atm_of ` set (map lit_of (raw_trail S)) \<subseteq> atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
+          using strange unfolding cdcl\<^sub>W_restart_mset.no_strange_atm_def lits_of_def 
+          by (force simp: cdcl\<^sub>W_restart_mset_state image_image)
+        (*C is entailed by N + theory, this will lead to a contradiction with fact "3"*)
+        have ent: \<open>(init_clss (toS S)) + (simple_clss_theory (init_clss (toS S))) \<Turnstile>pm C\<close> 
+          using 1 set_mset_simple_clss_theory_mod_N
+          by (auto simp: conflicting_clss_def theory_entailed_clauses_def simple_clss_theory_def)
+        have atms_C: \<open>atms_of C \<subseteq> atm_of ` (set (map lit_of (raw_trail S)))\<close> using 3 inv 
           unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def cdcl\<^sub>W_restart_mset.no_strange_atm_def
-          apply (cases S) apply (auto simp: cdcl\<^sub>W_restart_mset_state)
-          by (metis cdcl\<^sub>W_restart_mset.in_atms_neg_defined lits_of_def)  
-        have \<open>atms_of_mm (init_clss (toS S)) \<subseteq> atm_of ` lits_of_l (trail (toS S))\<close>
+          by (cases S ; auto simp: cdcl\<^sub>W_restart_mset_state ;metis cdcl\<^sub>W_restart_mset.in_atms_neg_defined lits_of_def) 
+
+        (*No decision provides us with totality of the trail*)
+        have atms: \<open>atms_of_mm (init_clss (toS S)) \<subseteq> atm_of ` lits_of_l (trail (toS S))\<close>
           by (rule no_decide_total[OF no_dec 2])
         then have \<open>atms_of_mm (mset (map mset (raw_init_clss S))) \<subseteq> atm_of ` set (map lit_of (raw_trail S))\<close>
           by (cases S) (simp add: cdcl\<^sub>W_restart_mset_state lits_of_def image_image)
         then have total: \<open>atm_of ` set (map lit_of (raw_trail S)) = atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
-          using atm by auto 
+          using atms_trail by auto 
         have tcons: \<open>set (map lit_of (raw_trail S)) \<Turnstile>\<^sub>\<T> P\<close>
           by (rule \<T>_solver_correctD1[OF solver cons total none])
-        have \<open>(set (map lit_of (raw_trail S))) \<Turnstile> C\<close>
-          by (rule theory_model_sound[OF tcons tent atms])
-        then show \<open>False\<close> using 3 cons consistent_CNot_not by (cases S; auto simp: cdcl\<^sub>W_restart_mset_state)
-          (simp add: consistent_CNot_not lits_of_def true_annots_true_cls) 
+
+        (*No conflict provides us with the satisfaction of N*)
+        let ?raw_clss = \<open>raw_init_clss S @ raw_learned_clss S\<close>
+        have \<open>do_conflict_step S = S\<close>
+          using no_conf using do_conflict_step by blast
+        then have \<open>find_conflict (raw_trail S) ?raw_clss = None\<close>
+          using 2 by (metis (mono_tags, lifting) do_conflict_step_no_step find_conflict_None_no_confl raw_conflicting_noTrue_iff_toS state_conv)
+        then have \<open>\<forall>D\<in>set ?raw_clss. \<not> raw_trail S \<Turnstile>as CNot (mset D)\<close>
+          using find_conflict_None[of \<open>raw_trail S\<close> ?raw_clss] by auto
+        then have \<open>\<forall>D\<in>set (raw_init_clss S). raw_trail S \<Turnstile>a (mset D)\<close>
+        proof(intro ballI)
+          fix D
+          assume not_cnot: \<open>\<forall>D\<in>set (raw_init_clss S @ raw_learned_clss S). \<not> raw_trail S \<Turnstile>as CNot (mset D)\<close> and
+                 D_in_init: \<open>D \<in> set (raw_init_clss S)\<close> 
+          then have \<open>\<not> (\<forall>L\<in>#mset D. - L \<in> lits_of_l (raw_trail S))\<close>
+            using true_annots_true_cls_def_iff_negation_in_model[of \<open>raw_trail S\<close> \<open>mset D\<close>] by auto
+          then have \<open>(\<exists>L\<in>#mset D. L \<in> lits_of_l (raw_trail S))\<close>
+            using total D_in_init
+            by (metis (mono_tags, lifting) atm_of_in_atm_of_set_in_uminus imageI 
+                  in_implies_atm_of_on_atms_of_ms list.set_map set_lit_of_is_lits_of_l set_mset_mset) 
+          then show \<open>raw_trail S \<Turnstile>a mset D\<close>
+            using true_annot_def true_cls_def by fastforce
+        qed
+        then have all_N: \<open>\<forall>D \<in># (init_clss (toS S)). (set (map lit_of (raw_trail S))) \<Turnstile> D\<close> 
+          using init_clss_raw_init_clss
+          by (metis (mono_tags, lifting) image_iff list.set_map set_lit_of_is_lits_of_l set_mset_mset true_annot_def) 
+
+        (*Furthermore, we satisfy all theory lemmas*)
+        have all_T: \<open>\<forall> D\<in># simple_clss_theory (init_clss (toS S)). (set (map lit_of (raw_trail S))) \<Turnstile> D\<close>
+          unfolding set_mset_simple_clss_theory proof (intro ballI)
+          fix D
+          assume D_in_simple: \<open>D \<in> {C \<in> simple_clss (atms_of_mm (init_clss (toS S))). P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}}\<close>
+          then have tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#D#}\<close> by auto
+          have \<open>atms_of D \<subseteq> (atms_of_mm (init_clss (toS S)))\<close> using D_in_simple 
+            by (auto simp: simple_clss_def)
+          then have atms_D: \<open>atms_of D \<subseteq> atm_of ` (set (map lit_of (raw_trail S)))\<close> 
+            using total init_clss_raw_init_clss by metis 
+          then show \<open>set (map lit_of (raw_trail S)) \<Turnstile> D\<close>
+            using theory_model_sound[OF tcons tent atms_D] by auto 
+        qed
+
+        (*By the entailment the trail must satisfy C*)
+        have C_sat: \<open>(set (map lit_of (raw_trail S))) \<Turnstile> C\<close>
+          using ent unfolding true_clss_cls_def 
+        proof (elim allE[of _ \<open>set (map lit_of (raw_trail S))\<close>] impE)  
+          show \<open>total_over_m (set (map lit_of (raw_trail S))) (set_mset (init_clss (toS S) + simple_clss_theory (init_clss (toS S))) \<union> {C})\<close>
+            using total atms_of_mm_simple_clss_theory_subset[of \<open>init_clss (toS S)\<close>] atms_C
+                  init_clss_raw_init_clss[of S] by (simp add: total_over_m_alt_def total_over_set_alt_def atms_of_s_def)
+          show \<open>consistent_interp (set (map lit_of (raw_trail S)))\<close>
+            using cons by auto
+          show \<open>set (map lit_of (raw_trail S)) \<Turnstile>sm init_clss (toS S) + simple_clss_theory (init_clss (toS S))\<close>
+            using all_N all_T true_clss_def by fastforce 
+        next
+          assume \<open>set (map lit_of (raw_trail S)) \<Turnstile> C\<close>
+          then show ?thesis by auto
+        qed
+        (*However, now we have that the trail must satisfy C and \<not>C*)
+          then show \<open>False\<close> 
+            using 3 cons
+            by (cases S; auto simp: cdcl\<^sub>W_restart_mset_state; 
+                         simp add: consistent_CNot_not lits_of_def true_annots_true_cls;
+            use C_sat in auto)
       qed
     qed
     then show \<open>False\<close>
