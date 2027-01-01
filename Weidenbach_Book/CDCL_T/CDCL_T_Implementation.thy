@@ -16,7 +16,6 @@ text
 \<close>
 type_synonym 'v cdcl\<^sub>\<T>_state = \<open>'v cdcl\<^sub>W_restart_state_inv_st\<close>
 
-
 subsection \<open>Theory conflict implementation\<close>
 text 
 \<open>
@@ -35,11 +34,27 @@ fun cut_trail_wrt_clause_impl where
   \<open>cut_trail_wrt_clause_impl C (Decided L # M) = (if -L \<in> C then (Decided L # M) else cut_trail_wrt_clause_impl C M)\<close> |
   \<open>cut_trail_wrt_clause_impl C (Propagated L D # M) = (if -L \<in> C then (Propagated L D # M) else cut_trail_wrt_clause_impl C M)\<close>
 
-definition do_conflict_opt_step :: \<open>('v literal list \<Rightarrow> 'v literal list option) \<Rightarrow> 'v cdcl\<^sub>\<T>_state \<Rightarrow> 'v cdcl\<^sub>\<T>_state\<close> where
-  \<open>do_conflict_opt_step \<T>_solver S = 
+text 
+\<open>
+  We now parametrize over a function that gives us the conflicting clause, based on the full trail M
+  and the theory inconsistent part of the trail \<eta>. We do this because WIP
+\<close>
+
+type_synonym 'v conflict_clause_selector = \<open>('v literal, 'v literal, 'v literal list) annotated_lit list \<Rightarrow> 'v literal list \<Rightarrow> 'v literal list\<close> 
+
+(* We take what the \<T>_solver gives us *)
+definition theory_conflict :: \<open>'v conflict_clause_selector\<close> where
+  \<open>theory_conflict _ \<eta> = remdups (map uminus \<eta>)\<close>
+
+(* We take the negated decisions, which gives a clause entailed by N + \<T> *)
+definition decision_conflict :: \<open>'v conflict_clause_selector\<close> where
+  \<open>decision_conflict M _ = remdups (map (uminus o lit_of) (filter is_decided M))\<close>
+
+definition do_conflict_opt_step :: \<open>'v solver\<^sub>\<T> \<Rightarrow> 'v conflict_clause_selector \<Rightarrow> 'v cdcl\<^sub>\<T>_state \<Rightarrow> 'v cdcl\<^sub>\<T>_state\<close> where
+  \<open>do_conflict_opt_step \<T>_solver conflict_of S = 
     (case S of
       (M, N, U, None) \<Rightarrow> (case \<T>_solver (map lit_of M) of
-                            Some \<eta> \<Rightarrow> (let D = remdups (map uminus \<eta>) 
+                            Some \<eta> \<Rightarrow> (let D = conflict_of M \<eta> 
                                       in (cut_trail_wrt_clause_impl (set D) M, N, U, Some D)) |
                             None \<Rightarrow> S)
     | S \<Rightarrow> S)\<close>
@@ -50,7 +65,7 @@ text \<open>TODO: Right now we only ask the theory after finding a total trail. 
 definition do_cdcl\<^sub>\<T>_step where
   \<open>do_cdcl\<^sub>\<T>_step \<T>_solver S = 
     do_if_not_equal [do_conflict_step, do_propagate_step, do_skip_step, do_resolve_step,
-    do_backtrack_step, do_decide_step, do_conflict_opt_step \<T>_solver] S\<close>
+    do_backtrack_step, do_decide_step, do_conflict_opt_step \<T>_solver decision_conflict] S\<close>
 
 text \<open>We once again show that our initial clauses are not altered with any step\<close>
 lemma snd_do_conflict_step: \<open>raw_init_clss (do_conflict_step S) = (raw_init_clss S)\<close>
@@ -71,8 +86,8 @@ lemma snd_do_backtrack_step: \<open>raw_init_clss (do_backtrack_step S) = (raw_i
 lemma snd_do_decide_step: \<open>raw_init_clss (do_decide_step S) = (raw_init_clss S)\<close>
   by (cases S rule: do_decide_step.cases) (auto split: option.splits)
 
-lemma snd_do_conflict_opt_step: \<open>raw_init_clss (do_conflict_opt_step \<T>_solver S) = (raw_init_clss S)\<close>
-  by (cases S; auto simp: do_conflict_opt_step_def split: prod.splits option.splits)
+lemma snd_do_conflict_opt_step: \<open>raw_init_clss (do_conflict_opt_step \<T>_solver conflict_of S) = (raw_init_clss S)\<close>
+  by (cases S; auto simp: do_conflict_opt_step_def Let_def split: prod.splits option.splits)
 
 lemma snd_do_cdcl\<^sub>\<T>_step: \<open>raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss S)\<close>
 proof -
@@ -82,7 +97,7 @@ proof -
         raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_resolve_step S)) \<or>
         raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_backtrack_step S)) \<or>
         raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_decide_step S)) \<or>
-        raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_conflict_opt_step \<T>_solver S))\<close>
+        raw_init_clss (do_cdcl\<^sub>\<T>_step \<T>_solver S) = (raw_init_clss (do_conflict_opt_step \<T>_solver decision_conflict S))\<close>
     by (auto simp: do_cdcl\<^sub>\<T>_step_def Let_def)
   then show ?thesis
     by (elim disjE; auto simp: snd_do_conflict_step snd_do_propagate_step snd_do_skip_step
@@ -171,6 +186,151 @@ sublocale conflict_driven_clause_learning\<^sub>\<T>
 
 declare state_simp[simp del]
 
+(*Conflict clause test*)
+(*  have postulate: \<open>all_decomposition_implies_m (clss_of N + simple_clss_theory (clss_of N)) (get_all_ann_decomposition M)\<close> *)
+definition conflict_clause_correct :: \<open>'v conflict_clause_selector \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
+  \<open>conflict_clause_correct conflict_of N
+      \<longleftrightarrow> (\<forall>M \<eta>. consistent_interp (set (map lit_of M)) 
+          \<longrightarrow> atm_of ` (set (map lit_of M)) \<subseteq> atms_of_mm (clss_of N)
+          \<longrightarrow> all_decomposition_implies_m (clss_of N + simple_clss_theory (clss_of N)) (get_all_ann_decomposition M)
+          \<longrightarrow> set \<eta> \<subseteq> set (map lit_of M) 
+          \<longrightarrow> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P)
+          \<longrightarrow> P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}
+          \<longrightarrow> ((mset (conflict_of M \<eta>)) \<in># (simple_clss_theory_mod_N (clss_of N)) 
+              \<and> M \<Turnstile>as CNot (mset (conflict_of M \<eta>))))\<close>
+
+lemma conflict_clause_correctI:
+  assumes A: \<open>\<And>M \<eta>. consistent_interp (set (map lit_of M))
+           \<Longrightarrow> atm_of ` (set (map lit_of M)) \<subseteq> atms_of_mm (clss_of N)
+           \<Longrightarrow> all_decomposition_implies_m (clss_of N + simple_clss_theory (clss_of N)) (get_all_ann_decomposition M)
+           \<Longrightarrow> set \<eta> \<subseteq> set (map lit_of M)
+           \<Longrightarrow> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P)
+           \<Longrightarrow> P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}
+           \<Longrightarrow> ((mset (conflict_of M \<eta>)) \<in># (simple_clss_theory_mod_N (clss_of N)) 
+                \<and> M \<Turnstile>as CNot (mset (conflict_of M \<eta>)))\<close>
+  shows \<open>conflict_clause_correct conflict_of N\<close>
+  unfolding conflict_clause_correct_def proof (intro allI impI)
+  fix M :: \<open>('v literal, 'v literal, 'v literal list) annotated_lit list\<close> and \<eta>
+  assume cons: \<open>consistent_interp (set (map lit_of M))\<close> and
+         atms: \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (clss_of N)\<close> and
+       decomp: \<open>all_decomposition_implies_m (clss_of N + simple_clss_theory (clss_of N)) (get_all_ann_decomposition M)\<close> and
+         sub: \<open>set \<eta> \<subseteq> set (map lit_of M)\<close> and
+         inc: \<open>\<not> set \<eta> \<Turnstile>\<^sub>\<T> P\<close> and 
+         tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#mset (remdups (map uminus \<eta>))#}\<close>
+  then show \<open>mset (conflict_of M \<eta>) \<in># simple_clss_theory_mod_N (clss_of N) 
+              \<and> M \<Turnstile>as CNot (mset (conflict_of M \<eta>))\<close>
+    using A[OF cons atms decomp sub inc tent] by auto
+qed
+
+lemma conflict_clause_correctD:
+  assumes \<open>conflict_clause_correct conflict_of N\<close> and
+          \<open>consistent_interp (set (map lit_of M))\<close> and
+          \<open>atm_of ` (set (map lit_of M)) \<subseteq> atms_of_mm (clss_of N)\<close> and
+          \<open>all_decomposition_implies_m (clss_of N + simple_clss_theory (clss_of N)) (get_all_ann_decomposition M)\<close> and
+          \<open>set \<eta> \<subseteq> set (map lit_of M)\<close> and
+          \<open>\<not> (set \<eta> \<Turnstile>\<^sub>\<T> P)\<close> and
+          \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
+        shows \<open>(mset (conflict_of M \<eta>)) \<in># (simple_clss_theory_mod_N (clss_of N)) 
+                \<and> M \<Turnstile>as CNot (mset (conflict_of M \<eta>))\<close>
+  using assms conflict_clause_correct_def by auto
+
+lemma theory_conflict_correct: \<open>conflict_clause_correct theory_conflict N\<close>
+proof (intro conflict_clause_correctI)
+  fix M :: \<open>('v literal, 'v literal, 'v literal list) annotated_lit list\<close> and \<eta>
+  assume cons: \<open>consistent_interp (set (map lit_of M))\<close> and
+         atms: \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (clss_of N)\<close> and
+         sub: \<open>set \<eta> \<subseteq> set (map lit_of M)\<close> and 
+         inc: \<open>\<not> set \<eta> \<Turnstile>\<^sub>\<T> P\<close> and 
+         tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#mset (remdups (map uminus \<eta>))#}\<close>
+
+  have \<open>atms_of (mset (remdups (map uminus \<eta>))) \<subseteq> atms_of_mm (clss_of N)\<close>
+    using atms sub by force
+  moreover have \<open>\<not> tautology (mset (remdups (map uminus \<eta>)))\<close>
+    using cons sub consistent_interp_subset consistent_interp_tautology by auto
+  moreover have \<open>distinct_mset (mset (remdups (map uminus \<eta>)))\<close>
+    by auto
+  ultimately have \<open>mset (theory_conflict M \<eta>) \<in># simple_clss_theory (clss_of N)\<close>
+    unfolding simple_clss_theory_def simple_clss_def theory_conflict_def
+    using set_mset_simple_clss_theory simple_clss_theory_def tent 
+    by (metis (no_types, lifting) ext mem_Collect_eq simple_clss_def)   
+  then have A: \<open>mset (theory_conflict M \<eta>) \<in># simple_clss_theory_mod_N (clss_of N)\<close>
+    unfolding theory_conflict_def simple_clss_theory_mod_N_def
+    using simple_clss_theory_mod_N_def simple_clss_theory_subset_mod_N by (metis subset_iff)
+  have B: \<open>M \<Turnstile>as CNot (mset (theory_conflict M \<eta>))\<close>
+    unfolding theory_conflict_def using sub cons atms
+    by (metis in_image_uminus_uminus list.set_map lits_of_l_unfold set_lit_of_is_lits_of_l set_remdups subset_code(1)) 
+  show \<open>mset (theory_conflict M \<eta>) \<in># simple_clss_theory_mod_N (clss_of N) 
+              \<and> M \<Turnstile>as CNot (mset (theory_conflict M \<eta>))\<close>
+    using A B by auto
+qed
+
+lemma decision_conflict_correct: \<open>conflict_clause_correct decision_conflict N\<close>
+proof (intro conflict_clause_correctI)
+  fix M :: \<open>('v literal, 'v literal, 'v literal list) annotated_lit list\<close> and \<eta>
+  assume cons: \<open>consistent_interp (set (map lit_of M))\<close> and
+         atms: \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (clss_of N)\<close> and
+         decomp: \<open>all_decomposition_implies_m (clss_of N + simple_clss_theory (clss_of N)) (get_all_ann_decomposition M)\<close> and
+         sub: \<open>set \<eta> \<subseteq> set (map lit_of M)\<close> and 
+         inc: \<open>\<not> set \<eta> \<Turnstile>\<^sub>\<T> P\<close> and 
+         tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#mset (remdups (map uminus \<eta>))#}\<close>
+  (*Show that we have a propositional conflict in our extended state*)
+  have H1: \<open>consistent_interp (set \<eta>)\<close> 
+    using cons sub consistent_interp_subset by auto
+  have \<open>finite (set (map lit_of M))\<close>
+    by auto 
+  then have H2: \<open>finite (set \<eta>)\<close> 
+    using sub by auto 
+  obtain C where C1: \<open>(set \<eta> \<Turnstile>s CNot C)\<close> and
+                 C2: \<open>(P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#})\<close> and
+                 C3: \<open>(C \<in> simple_clss (atm_of ` (set \<eta>)))\<close>
+    using theory_conflict_assignment[OF H1 inc H2] by auto
+  then have C_simple_N: \<open>C \<in> simple_clss (atms_of_ms (mset ` set N))\<close>
+    using sub atms
+    by (metis image_mono image_set set_mset_mset simple_clss_mono subsetD) 
+  then have \<open>C \<in># simple_clss_theory (clss_of N)\<close>
+    using C2 by (auto simp: set_mset_simple_clss_theory)
+  then have C_mod_N: \<open>C \<in># simple_clss_theory (clss_of N)\<close>
+    using C_simple_N by (auto simp: set_mset_simple_clss_theory_mod_N)
+  have cnot: \<open>M \<Turnstile>as CNot C\<close> 
+    using sub C1 by (metis set_lit_of_is_lits_of_l true_annots_true_cls true_clss_mono_left)
+
+  (*Connecting the decision clause to the form of the used lemma*)
+  have cls_eq: \<open>(mset (decision_conflict M \<eta>)) = (remdups_mset ((uminus \<circ> lit_of) `# filter_mset is_decided (mset M)))\<close>
+    unfolding decision_conflict_def by auto 
+
+  (*Then taking the decisions is always a valid choice as it is entailed*)
+  have \<open>clss_of N + simple_clss_theory (clss_of N) \<Turnstile>pm (uminus \<circ> lit_of) `# filter_mset is_decided (mset M)\<close>
+    using all_decomposition_implies_conflict_DECO_clause[OF decomp cnot] C_mod_N by auto
+  then have \<open>clss_of N + simple_clss_theory (clss_of N) \<Turnstile>pm (remdups_mset ((uminus \<circ> lit_of) `# filter_mset is_decided (mset M)))\<close>
+    by auto
+  then have ent: \<open>clss_of N + simple_clss_theory (clss_of N) \<Turnstile>pm (mset (decision_conflict M \<eta>))\<close>
+    using cls_eq by auto
+
+  (*And also falsified*)
+  have falsified: \<open>M \<Turnstile>as CNot (mset (decision_conflict M \<eta>))\<close>
+    unfolding decision_conflict_def by (auto; metis dual_order.eq_iff entails_CNot_negate_ann_lits 
+      image_mset_union multiset_partition negate_ann_lits_def true_annots_true_cls_def_iff_negation_in_model union_iff)  
+
+  (*And it is a simple clause*)
+  have \<open>atms_of (mset (decision_conflict M \<eta>)) \<subseteq> atms_of_mm (clss_of N)\<close>
+    unfolding decision_conflict_def 
+    using atms falsified
+    by (metis (no_types, lifting) cdcl\<^sub>W_restart_mset.in_atms_neg_defined decision_conflict_def set_lit_of_is_lits_of_l subset_iff) 
+  moreover have \<open>\<not> tautology (mset (decision_conflict M \<eta>))\<close>
+    unfolding decision_conflict_def using cons falsified 
+    by (metis consistent_CNot_not_tautology decision_conflict_def set_lit_of_is_lits_of_l true_annots_true_cls) 
+  moreover have \<open>distinct_mset (mset (decision_conflict M \<eta>))\<close>
+     unfolding decision_conflict_def by auto
+  ultimately have dec_simple: \<open>(mset (decision_conflict M \<eta>)) \<in> simple_clss (atms_of_mm (clss_of N))\<close>
+    unfolding simple_clss_def by auto
+  show \<open>mset (decision_conflict M \<eta>) \<in># simple_clss_theory_mod_N (clss_of N) 
+              \<and> M \<Turnstile>as CNot (mset (decision_conflict M \<eta>))\<close>
+    unfolding simple_clss_theory_mod_N_def 
+    using falsified ent dec_simple set_mset_simple_clss_theory_mod_N simple_clss_theory_mod_N_def 
+    by (metis (lifting) ext mem_Collect_eq)
+qed
+(*Conflict clause test end*)
+
 (*These help as it got a bit tedious to write toS and abs_state everywhere. Additionally, this
   helps prevent mistakes that are well typed but mean the wrong thing, which I had plenty of
   by accident...*)
@@ -178,7 +338,7 @@ abbreviation all_struct_inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_i
   \<open>all_struct_inv\<^sub>\<T> S \<equiv> cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S))\<close>
 
 abbreviation inv\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
-  \<open>inv\<^sub>\<T> S \<equiv> all_struct_inv\<^sub>\<T> S \<and> no_smaller_propa (toS S)\<close>
+  \<open>inv\<^sub>\<T> S \<equiv> all_struct_inv\<^sub>\<T> S \<and> no_smaller_propa (toS S) \<and> cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init (abs_state (toS S))\<close>
 
 abbreviation stgy_step\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> 'v cdcl\<^sub>W_restart_state_inv_st \<Rightarrow> bool\<close> where
   \<open>stgy_step\<^sub>\<T> S T \<equiv> cdcl_bnb_stgy (toS S) (toS T)\<close>
@@ -187,6 +347,18 @@ abbreviation stgy_step\<^sub>\<T> :: \<open>'v cdcl\<^sub>W_restart_state_inv_st
   definitions in various forms, which is extremely bad for automation...*)
 lemma init_clss_raw_init_clss: \<open>init_clss (toS S) = clss_of (raw_init_clss S)\<close>
   by (cases S; auto simp: init_clss.simps)
+
+lemma trail_raw_trail: \<open>trail (toS S) = map convert (raw_trail S)\<close>
+  by (cases S; auto simp: trail.simps)
+
+lemma learned_clss_raw_learned_clss: \<open>learned_clss (toS S) = clss_of (raw_learned_clss S)\<close>
+  by (cases S; auto simp: learned_clss.simps)
+
+lemma raw_conflicting: \<open>conflicting (toS S) = (map_option mset (raw_conflicting S))\<close>
+  by (cases S; auto simp: conflicting.simps)
+
+lemma clauses_clss_of: \<open>clauses (toS S) = (clss_of (raw_init_clss S) + clss_of (raw_learned_clss S))\<close>
+  by (cases S; auto) 
 
 (*------------------------------------------------------------------------------------------------*)
 
@@ -333,6 +505,12 @@ lemma do_backtrack_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Lon
 lemma do_decide_step_stgy\<^sub>\<T>: \<open>no_confl_prop_impr (toS S) \<Longrightarrow> do_decide_step S \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_decide_step S)\<close>
   by (simp add: cdcl_bnb_stgy.simps do_decide_step ocdcl\<^sub>W_o.simps)
 
+text 
+\<open>
+  For the \<open>do_conflict_opt_step\<^sub>\<T>\<close> lemma we require several lemma about the trail cut as well
+  as the all_decomposition_implies invariant
+\<close>
+
 lemma cut_toS_commute:
   \<open>toS (cut_trail_wrt_clause_impl (set C) M, N, U, E) =
    cut_trail_wrt_clause (mset C) (map convert M) (toS (M, N, U, E))\<close>
@@ -349,30 +527,80 @@ lemma update_conflicting_update_conflicting_eq[simp]:
   \<open>update_conflicting D (update_conflicting D' S) = update_conflicting D S\<close>
   by (cases S) (auto simp: cdcl\<^sub>W_restart_mset_state)
 
+lemma all_decomposition_convert:
+  assumes \<open>all_decomposition_implies_m N (get_all_ann_decomposition (map convert M))\<close>
+  shows \<open>all_decomposition_implies_m N (get_all_ann_decomposition M)\<close>
+  using assms unfolding get_all_ann_decomposition_map_convert all_decomposition_implies_def
+  by (auto simp: image_image)
+
+lemma all_decomposition_entailed:
+  assumes \<open>all_decomposition_implies_m (N + U) (get_all_ann_decomposition M)\<close> and
+          \<open>set_mset N \<Turnstile>ps set_mset U\<close>
+        shows \<open>all_decomposition_implies_m N (get_all_ann_decomposition M)\<close>
+  unfolding all_decomposition_implies_def proof(intro ballI case_prodI2)
+  fix x Ls seen
+  assume \<open>x \<in> set (get_all_ann_decomposition M)\<close> and 
+         \<open>x = (Ls, seen)\<close>
+  then have H: \<open>unmark_l Ls \<union> set_mset (N + U) \<Turnstile>ps unmark_l seen\<close>
+    using assms by (auto simp: all_decomposition_implies_def)
+  have H': \<open>set_mset N \<Turnstile>ps set_mset (N + U)\<close>
+    using assms(2) by (simp add: all_in_true_clss_clss) 
+  show \<open>unmark_l Ls \<union> set_mset N \<Turnstile>ps unmark_l seen\<close>
+    by (rule true_clss_clss_generalise_true_clss_clss[OF H H'])
+qed
+
+lemma true_clss_cls_all_true_clss_clss: 
+  assumes \<open>\<forall>C \<in> N'. N \<Turnstile>p C\<close> 
+  shows \<open>N \<Turnstile>ps N'\<close>
+  unfolding true_clss_clss_def proof (intro allI, intro impI)
+  fix I
+  assume tot: \<open>total_over_m I (N \<union> N')\<close> and
+        cons: \<open>consistent_interp I\<close> and
+         sat: \<open>I \<Turnstile>s N\<close>
+  show \<open>I \<Turnstile>s N'\<close>
+    using assms cons sat tot 
+    by (metis Set.set_insert insert_is_Un total_over_m_union true_clss_cls_def true_clss_def) 
+qed
+   
+lemma simple_clss_entails_mod_N: \<open>set_mset (clss_of (raw_init_clss S) + simple_clss_theory (clss_of (raw_init_clss S))) 
+   \<Turnstile>ps set_mset (clss_of (raw_init_clss S) + simple_clss_theory_mod_N (clss_of (raw_init_clss S)))\<close>
+proof (intro true_clss_cls_all_true_clss_clss, intro ballI)
+  fix C
+  assume \<open>C \<in># clss_of (raw_init_clss S) + simple_clss_theory_mod_N (clss_of (raw_init_clss S))\<close>
+  then show \<open>clss_of (raw_init_clss S) + simple_clss_theory (clss_of (raw_init_clss S)) \<Turnstile>pm C\<close>
+    using set_mset_simple_clss_theory_mod_N by auto
+qed
+
 lemma do_conflict_opt_step\<^sub>\<T>:
-  assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
-          conf_opt: \<open>(do_conflict_opt_step \<T>_solver S) \<noteq> S\<close> and
-          solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
-  shows \<open>conflict_opt (toS S) (toS (do_conflict_opt_step \<T>_solver S))\<close>
+  assumes invT: \<open>inv\<^sub>\<T> S\<close> and
+          conf_opt: \<open>(do_conflict_opt_step \<T>_solver conflict_of S) \<noteq> S\<close> and
+          solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close> and
+          conflict_cls: \<open>conflict_clause_correct conflict_of (raw_init_clss S)\<close>
+  shows \<open>conflict_opt (toS S) (toS (do_conflict_opt_step \<T>_solver conflict_of S))\<close>
 proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
   case (1 M N U E)
+  have inv: \<open>all_struct_inv\<^sub>\<T> S\<close> using invT by auto
+  have learned: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init (abs_state (toS S))\<close>
+    using invT by auto
   have init: \<open>(raw_trail S, raw_init_clss S, raw_learned_clss S, raw_conflicting S) = (M, N, U, None)\<close>
     using 1 by auto
   have init': \<open>(trail (toS S), init_clss (toS S), learned_clss (toS S), conflicting (toS S)) 
           = (map convert M, mset (map mset N), mset (map mset U), None)\<close> using 1 by (auto simp: cdcl\<^sub>W_restart_mset_state)
   have init_M': \<open>lits_of_l (trail (abs_state (toS S))) = (set (map lit_of M))\<close>
-    using 1 unfolding abs_state_def apply (simp add: cdcl\<^sub>W_restart_mset_state)
-    by (metis list.set_map lits_of_map_convert lits_of_def)
-    
+    using 1 unfolding abs_state_def by (simp add: cdcl\<^sub>W_restart_mset_state; metis list.set_map lits_of_map_convert lits_of_def)
   show ?case proof (cases \<open>\<T>_solver (map lit_of M)\<close>)
     case None
-    then have \<open>(do_conflict_opt_step \<T>_solver S) = S\<close> using 1 by (auto simp: do_conflict_opt_step_def)
-    then show ?thesis using conf_opt by auto 
+    then have \<open>(do_conflict_opt_step \<T>_solver conflict_of S) = S\<close> 
+      using 1 by (auto simp: do_conflict_opt_step_def)
+    then show ?thesis using conf_opt 
+      by auto 
   next
     case (Some \<eta>)
     let ?D = \<open>mset (remdups (map uminus \<eta>))\<close>
     let ?Ds = \<open>(remdups (map uminus \<eta>))\<close>
     let ?mD = \<open>{# ?D #}\<close>
+    let ?E = \<open>mset (conflict_of M \<eta>)\<close>
+    let ?Es = \<open>(conflict_of M \<eta>)\<close>
 
     (*Obtain the \<T>_solver correctness conclusion*)
     have \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_M_level_inv (abs_state (toS S))\<close>
@@ -388,57 +616,68 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
     have sub: \<open>set \<eta> \<subseteq> (lits_of_l M)\<close> and inc: \<open>\<not> set \<eta> \<Turnstile>\<^sub>\<T> P\<close> and tent:\<open>P \<Turnstile>\<^sub>\<T>\<^sub>s ?mD\<close>
       using Some \<T>_solver_correctD2[OF solver] atms cons init set_lit_of_is_lits_of_l
       by blast+ 
+    then have sub': \<open>set \<eta> \<subseteq> set (map lit_of M)\<close>
+      using set_lit_of_is_lits_of_l by auto
 
-    (*We need ?D to be in our theory lemmas*)
-    have h1: \<open>atms_of ?D \<subseteq> atms_of_mm (init_clss (toS S))\<close>
-      using atms init' set_lit_of_is_lits_of_l sub by fastforce
-    have h2: \<open>distinct_mset ?D\<close>
-      by auto
-    have h3: \<open>\<not>tautology ?D\<close>
-      using sub cons
-      by (metis consistent_interp_def consistent_interp_subset consistent_interp_tautology in_image_uminus_uminus list.set_map lits_of_def set_remdups) 
-    have \<open>?D \<in># (simple_clss_theory (init_clss (toS S)))\<close>
-      unfolding simple_clss_theory_def
-      using h1 h2 h3 tent 
-      using set_mset_simple_clss_theory simple_clss_theory_def 
-      by (metis (lifting) ext mem_Collect_eq simple_clss_def)   
-    then have in_conf: \<open>?D \<in># conflicting_clss (toS S)\<close> 
+  (*Obtain the conflict clause correctness conclusion*)
+    have H1: \<open>atm_of ` set (map lit_of M) \<subseteq> atms_of_mm (clss_of (raw_init_clss S))\<close> 
+      using atms using init by blast
+    have H2: \<open>clss_of (raw_init_clss S) = (clss_of N)\<close> 
+      using init by auto 
+    have \<open>all_decomposition_implies_m (clauses (trail (toS S), init_clss (toS S) + conflicting_clss (toS S), learned_clss (toS S), conflicting (toS S)))
+      (get_all_ann_decomposition (trail (trail (toS S), init_clss (toS S) + conflicting_clss (toS S), learned_clss (toS S), conflicting (toS S))))\<close>
+      using inv by (auto simp: cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv_def abs_state_def)
+    then have \<open>all_decomposition_implies_m (init_clss (toS S) + conflicting_clss (toS S) + learned_clss (toS S)) (get_all_ann_decomposition (trail (toS S)))\<close>
+      by (auto simp: trail.simps)
+    then have \<open>all_decomposition_implies_m (clss_of (raw_init_clss S) + simple_clss_theory_mod_N (clss_of (raw_init_clss S)) + clss_of (raw_learned_clss S)) 
+                      (get_all_ann_decomposition (map convert (raw_trail S)))\<close>
+      by (simp only: conflicting_clss_def theory_entailed_clauses_def init_clss_raw_init_clss trail_raw_trail learned_clss_raw_learned_clss)
+    then have \<open>all_decomposition_implies_m (clss_of (raw_init_clss S) + simple_clss_theory_mod_N (clss_of (raw_init_clss S)) + clss_of (raw_learned_clss S)) 
+                      (get_all_ann_decomposition (map convert M))\<close>
+      using init by auto 
+    then have \<open>all_decomposition_implies_m (clss_of (raw_init_clss S) + simple_clss_theory_mod_N (clss_of (raw_init_clss S)) + clss_of (raw_learned_clss S)) 
+                      (get_all_ann_decomposition M)\<close>
+      using all_decomposition_convert by blast
+    then have \<open>all_decomposition_implies_m (clss_of (raw_init_clss S) + simple_clss_theory_mod_N (clss_of (raw_init_clss S)))
+                      (get_all_ann_decomposition M)\<close>
+      using all_decomposition_entailed[of \<open>clss_of (raw_init_clss S) + simple_clss_theory_mod_N (clss_of (raw_init_clss S))\<close> \<open>clss_of (raw_learned_clss S)\<close>] 
+      using learned unfolding cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init_def
+      using conflicting_clss_def init_clss_raw_init_clss learned_clss_learned_clss(1,2) learned_clss_raw_learned_clss theory_entailed_clauses_def 
+      by metis 
+    then have decomp: \<open>all_decomposition_implies_m (clss_of (raw_init_clss S) + simple_clss_theory (clss_of (raw_init_clss S))) (get_all_ann_decomposition M)\<close>
+      using simple_clss_entails_mod_N all_decomposition_entailed 
+      by (meson all_decomposition_implies_mono mset_subset_eq_add_right set_mset_mono)  
+    have ent_mod_N: \<open>?E \<in># simple_clss_theory_mod_N (clss_of N)\<close> and falsified: \<open>M \<Turnstile>as CNot ?E\<close>
+      using conflict_clause_correctD[OF conflict_cls cons H1 decomp sub' inc tent] H2 by auto
+    then have in_conf: \<open>?E \<in># conflicting_clss (toS S)\<close> 
       unfolding conflicting_clss_def weight\<^sub>\<T>_def theory_entailed_clauses_def
-      using simple_clss_theory_subset_mod_N by auto 
-
-    (*The clause is falsified*)
-    have \<open>(trail (toS S)) = map convert M\<close>
-      using init' by auto 
-    then have \<open>\<forall>L \<in># ?D. (-L) \<in> (lits_of_l (trail (toS S)))\<close>
-      using lits_of_map_convert sub by fastforce
-    then have cnot: \<open>trail (toS S) \<Turnstile>as CNot ?D\<close>
-      using true_annots_true_cls_def_iff_negation_in_model by blast
+      using H2 init_clss_raw_init_clss by metis
 
     (*Concrete and abstract trail cut matches*)
-    have \<open>toS (do_conflict_opt_step \<T>_solver S) = toS ((cut_trail_wrt_clause_impl (set ?Ds) M, N, U, Some ?Ds))\<close>
+    have \<open>toS (do_conflict_opt_step \<T>_solver conflict_of S) = toS ((cut_trail_wrt_clause_impl (set ?Es) M, N, U, Some ?Es))\<close>
       unfolding do_conflict_opt_step_def using Some 1 by (auto simp: Let_def split: prod.splits)
-    also have \<open>... = (cut_trail_wrt_clause ?D (map convert M) (toS (M, N, U, Some ?Ds)))\<close>
-      using cut_toS_commute[of ?Ds M N U \<open>Some ?Ds\<close>] by auto 
-    also have \<open>... = (update_conflicting (Some ?D) (cut_trail_wrt_clause ?D (map convert M) (toS (M, N, U, None))))\<close>
-      using cut_update_commute by auto 
-    also have \<open>... = (update_conflicting (Some ?D) (cut_trail_wrt_clause ?D (trail (toS S)) (toS S)))\<close>
+    also have \<open>... = (cut_trail_wrt_clause ?E (map convert M) (toS (M, N, U, Some ?Es)))\<close>
+      using cut_toS_commute[of ?Es M N U \<open>Some ?Es\<close>] by auto 
+    also have \<open>... = (update_conflicting (Some ?E) (cut_trail_wrt_clause ?E (map convert M) (toS (M, N, U, None))))\<close>
+      using cut_update_commute cut_toS_commute by (metis (no_types, lifting) option.simps(9) toS.simps update_conflicting.simps) 
+    also have \<open>... = (update_conflicting (Some ?E) (cut_trail_wrt_clause ?E (trail (toS S)) (toS S)))\<close>
       using init' init by (simp add: 1(1)) 
-    also have \<open>... = (update_conflicting (Some ?D) (reduce_trail_wrt_clause ?D (toS S)))\<close>
+    also have \<open>... = (update_conflicting (Some ?E) (reduce_trail_wrt_clause ?E (toS S)))\<close>
       unfolding reduce_trail_wrt_clause_def by (simp add: update_conflicting_update_conflicting) 
-    finally show ?thesis using Some conflict_opt_rule[of ?D \<open>toS S\<close> \<open>(toS (do_conflict_opt_step \<T>_solver S))\<close>]
-        in_conf init init' cnot using conflict_opt.simps by auto 
+    finally show ?thesis using Some conflict_opt_rule[of ?E \<open>toS S\<close> \<open>(toS (do_conflict_opt_step \<T>_solver conflict_of S))\<close>]
+        in_conf init init' using conflict_opt.simps using falsified by auto
   qed
 next
   case (2 M N U E C)
   then show ?case using conf_opt by (auto simp: do_conflict_opt_step_def)
 qed
 
-lemma do_conflict_opt_step_stgy\<^sub>\<T>: \<open>all_struct_inv\<^sub>\<T> S \<Longrightarrow> \<T>_solver_correct \<T>_solver (raw_init_clss S) 
-      \<Longrightarrow> (do_conflict_opt_step \<T>_solver S) \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_conflict_opt_step \<T>_solver S)\<close>
+lemma do_conflict_opt_step_stgy\<^sub>\<T>: \<open>inv\<^sub>\<T> S \<Longrightarrow> \<T>_solver_correct \<T>_solver (raw_init_clss S) \<Longrightarrow> conflict_clause_correct conflict_of (raw_init_clss S)
+      \<Longrightarrow> (do_conflict_opt_step \<T>_solver conflict_of S) \<noteq> S \<Longrightarrow> stgy_step\<^sub>\<T> S (do_conflict_opt_step \<T>_solver conflict_of S)\<close>
   using cdcl_bnb_conflict_opt do_conflict_opt_step\<^sub>\<T> by auto
 
 lemma do_cdcl\<^sub>\<T>_step_stgy:
-  assumes inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
+  assumes inv: \<open>inv\<^sub>\<T> S\<close> and
        solver: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close> and
          step: \<open>(do_cdcl\<^sub>\<T>_step \<T>_solver S) \<noteq> S\<close>
        shows \<open>stgy_step\<^sub>\<T> S (do_cdcl\<^sub>\<T>_step \<T>_solver S)\<close>
@@ -447,7 +686,7 @@ lemma do_cdcl\<^sub>\<T>_step_stgy:
       do_conflict_step\<^sub>_stgy\<^sub>\<T> do_propagate_step_stgy\<^sub>\<T> do_skip_step_stgy\<^sub>\<T>
       do_resolve_step_stgy\<^sub>\<T> do_conflict_opt_step_stgy\<^sub>\<T> do_backtrack_step_stgy\<^sub>\<T>
       do_decide_step_stgy\<^sub>\<T> do_conflict_step_no_step do_propagate_step_no_step
-      cdcl_bnb_stgy.intros ocdcl\<^sub>W_o.intros)
+      cdcl_bnb_stgy.intros ocdcl\<^sub>W_o.intros theory_conflict_correct decision_conflict_correct)
 
 subsubsection \<open>Concrete fixpoints are abstract fixpoints\<close>
 
@@ -563,7 +802,7 @@ proof
 qed
 
 lemma do_conflict_opt_step_no: 
-  assumes st: \<open>do_conflict_opt_step \<T>_solver S = S\<close> and
+  assumes st: \<open>do_conflict_opt_step \<T>_solver conflict_of S = S\<close> and
       no_dec: \<open>no_step decide (toS S)\<close> and
       no_conf: \<open>no_step conflict (toS S)\<close> and
          inv: \<open>all_struct_inv\<^sub>\<T> S\<close> and
@@ -579,13 +818,13 @@ proof
                         3: \<open>trail (toS S) \<Turnstile>as CNot C\<close> and
                         4: \<open>S' = update_conflicting (Some C) (reduce_trail_wrt_clause C (toS S))\<close>
       by (elim conflict_optE; auto simp: cdcl\<^sub>W_restart_mset_state_eq_eq )
-    have \<open>do_conflict_opt_step \<T>_solver S \<noteq> S\<close>
+    have \<open>do_conflict_opt_step \<T>_solver conflict_of S \<noteq> S\<close>
     proof(rule ccontr)
-      assume \<open>\<not> do_conflict_opt_step \<T>_solver S \<noteq> S\<close>
-      then have \<open>do_conflict_opt_step \<T>_solver S = S\<close> by auto
+      assume \<open>\<not> do_conflict_opt_step \<T>_solver conflict_of S \<noteq> S\<close>
+      then have \<open>do_conflict_opt_step \<T>_solver conflict_of S = S\<close> by auto
       then have \<open>(conflicting (toS S)) \<noteq> None \<or> (\<T>_solver (map lit_of (raw_trail S)) = None)\<close>
         unfolding do_conflict_opt_step_def 
-        by (cases S; auto split: prod.splits; use 2 in auto; simp add: cdcl\<^sub>W_restart_mset_state)
+        by (cases S; auto split: prod.splits; use 2 in auto; simp add: Let_def cdcl\<^sub>W_restart_mset_state)
       then show \<open>False\<close> proof (elim disjE)
         assume \<open>conflicting (toS S) \<noteq> None\<close>
         then show \<open>False\<close> using 2 by auto
@@ -698,7 +937,7 @@ proof -
                   \<open>(do_resolve_step S = S)\<close>  
                   \<open>(do_backtrack_step S = S)\<close>  
                   \<open>(do_decide_step S = S)\<close>  
-                  \<open>(do_conflict_opt_step \<T>_solver S = S)\<close>
+                  \<open>(do_conflict_opt_step \<T>_solver decision_conflict S = S)\<close>
     using st unfolding do_cdcl\<^sub>\<T>_step_def
     by (auto simp: Let_def split: if_split_asm)
   show ?thesis
@@ -707,21 +946,21 @@ proof -
     show \<open>\<not> cdcl_bnb_stgy (toS S) S'\<close>
     proof
       assume H: \<open>cdcl_bnb_stgy (toS S) S'\<close>
-      then show \<open>False\<close>
-      proof (cases rule: cdcl_bnb_stgy.cases)
+      then show \<open>False\<close>    
+      proof (cases rule: cdcl_bnb_stgy.cases)      
         case cdcl_bnb_other'
-        then show ?thesis proof (cases rule: ocdcl\<^sub>W_o_all_rules_induct)
+        then show ?thesis proof (cases rule: ocdcl\<^sub>W_o_all_rules_induct)    
           case (decide T)
           then show ?thesis using do_decide_step_no[OF d_no(6)] by blast
-        next
+        next       
           case (backtrack T)
           then show ?thesis using do_obacktrack_step_no[OF d_no(5) inv] backtrack
-              do_skip_step_no[OF d_no(3)] do_resolve_step_no[OF d_no(4)] 
-            by blast 
-        next
+              do_skip_step_no[OF d_no(3)] do_resolve_step_no[OF d_no(4)]
+            by blast
+        next        
           case (skip T)
           then show ?thesis using do_skip_step_no[OF d_no(3)] by blast
-        next
+        next       
           case (resolve T)
           then show ?thesis using do_resolve_step_no[OF d_no(4)] by blast
         qed
@@ -745,12 +984,14 @@ next
     using do_cdcl\<^sub>\<T>_step_stgy assms False by fastforce 
   have smaller: \<open>no_smaller_propa (toS S')\<close>
     using stgy cdcl_bnb_stgy_no_smaller_propa assms by auto
-  have \<open>cdcl_bnb (toS S) (toS S')\<close>
+  have bnb_step: \<open>cdcl_bnb (toS S) (toS S')\<close>
     using stgy cdcl_bnb_stgy_cdcl_bnb by auto
-  then have \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S'))\<close>
-    using cdcl_bnb_stgy_all_struct_inv inv by auto
+  have struct: \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_all_struct_inv (abs_state (toS S'))\<close>
+    using bnb_step cdcl_bnb_stgy_all_struct_inv inv by auto
+  have \<open>cdcl\<^sub>W_restart_mset.cdcl\<^sub>W_learned_clauses_entailed_by_init (abs_state (toS S'))\<close>
+    using inv bnb_step cdcl_bnb_cdcl\<^sub>W_learned_clauses_entailed_by_init by auto  
   then show ?thesis
-    using smaller by auto
+    using smaller struct by auto
 qed
 
 lemma cdcl\<^sub>\<T>_is_wf:
@@ -783,10 +1024,9 @@ proof (induction S arbitrary: M U E rule: wf_induct_rule)
         by (simp add: less.prems(1) solver) 
       show \<open>stgy_step\<^sub>\<T> S S'\<close>
       proof -
-        have h1: \<open>all_struct_inv\<^sub>\<T> S\<close> using less(3) by blast
-        have h2: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
+        have h1: \<open>\<T>_solver_correct \<T>_solver (raw_init_clss S)\<close>
           by (simp add: less.prems(1) solver) 
-        show ?thesis using do_cdcl\<^sub>\<T>_step_stgy[OF h1 h2]
+        show ?thesis using do_cdcl\<^sub>\<T>_step_stgy[OF less(3) h1]
           using False T_step by auto 
       qed
       show \<open>raw_init_clss S = raw_init_clss S'\<close> using snd_do_cdcl\<^sub>\<T>_step[of \<T>_solver S, symmetric]
@@ -810,7 +1050,7 @@ qed
 lemma init\<^sub>\<T>_inv\<^sub>\<T>:
   assumes \<open>\<forall>C \<in> set N. distinct C\<close> 
   shows \<open>inv\<^sub>\<T> ([], N, [], None)\<close>
-proof
+proof(intro conjI)
   have init: \<open>(toS ([], N, [], None)) = (init_state (clss_of N))\<close> 
     by (simp add: init_state.simps) 
   have \<open>distinct_mset_mset (clss_of N)\<close> using assms
@@ -819,7 +1059,10 @@ proof
     by auto 
 next
   show \<open>no_smaller_propa (toS ([], N, [], None))\<close>
-  unfolding no_smaller_propa_def by (simp add: trail.simps) 
+    unfolding no_smaller_propa_def by (simp add: trail.simps)
+next
+  show \<open>cdcl\<^sub>W_learned_clauses_entailed_by_init (abs_state (toS ([], N, [], None)))\<close>
+    unfolding cdcl\<^sub>W_learned_clauses_entailed_by_init_def by (simp add: learned_clss.simps)
 qed
 
 subsubsection \<open>Soundness\<close>

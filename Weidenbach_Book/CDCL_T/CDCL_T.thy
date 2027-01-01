@@ -131,7 +131,7 @@ text
     wrt. the trail older than the literal
   
   \<triangleright> all_decomposition_implies_m (clauses S) (get_all_ann_decomposition (trail S)):
-    Every non-decision literal in M is a logical consequence of the previous decisions and N
+    Every non-decision literal in M is a logical consequence of the previous decisions and N+U
   
   \<triangleright> cdcl\<^sub>W_learned_clause S:
     A conflicting clause is entailed by our clauses and all reasons are part of our clauses

@@ -1,5 +1,5 @@
 session CDCL_T = CDCL +
-  theories
+  theories 
     Theory_Intf
     Theory_Models
     Theory_Abstraction
