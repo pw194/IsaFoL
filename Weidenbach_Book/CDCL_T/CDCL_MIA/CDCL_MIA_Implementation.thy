@@ -1,5 +1,5 @@
 theory CDCL_MIA_Implementation
-  imports CDCL_MIA_Preprocessing CDCL_T.CDCL_T_Implementation
+  imports CDCL_MIA_T_Solver CDCL_T.CDCL_T_Implementation
 begin
 
 (*

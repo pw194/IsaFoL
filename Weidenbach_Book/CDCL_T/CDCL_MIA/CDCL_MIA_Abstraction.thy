@@ -1,5 +1,5 @@
 theory CDCL_MIA_Abstraction
-  imports CDCL_MIA_Preprocessing CDCL_T.Theory_Abstraction
+  imports CDCL_MIA_T_Solver CDCL_T.Theory_Abstraction
 begin
 
 text 

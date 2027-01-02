@@ -1,5 +1,5 @@
 theory DPLL_MIA_Implementation
-  imports CDCL_MIA_Preprocessing CDCL_T.DPLL_T_Implementation
+  imports CDCL_MIA_T_Solver CDCL_T.DPLL_T_Implementation
 begin
 
 section \<open>DPLL(MIA)\<close>
