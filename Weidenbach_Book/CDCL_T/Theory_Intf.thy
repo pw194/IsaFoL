@@ -4,6 +4,7 @@ begin
 
 section \<open>Auxiliary things (TODO: Maybe move these)\<close>
 
+datatype solver_mode = Cheap | Full
 type_synonym 'v solver\<^sub>\<T> = \<open>('v literal list \<Rightarrow> 'v literal list option)\<close>
 
 abbreviation clss_of :: \<open>'v literal list list \<Rightarrow> 'v clauses\<close> where
@@ -293,59 +294,92 @@ text
   for any partial trail, changing the definition therefore simply admits more solvers than before.
   I got this idea while thinking about QF_UF and incremental simplex and potential issues with that. 
 
-  TODO:
-  The validity condition \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close> follows from the theory
-  inconsistency and might fit better to be a property of the instantiating theory, rather than
-  inside the solver correctness definition.
-  
+  TODO: Rewrite this subsection after \<T>_solver interface refactor
 \<close>
-definition \<T>_solver_correct :: \<open>'v solver\<^sub>\<T> \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
-  \<open>\<T>_solver_correct \<T>_solver N \<longleftrightarrow>
-     (\<forall>Ms. consistent_interp (set Ms)
+
+definition \<T>_solver_sound :: \<open>'v solver\<^sub>\<T> \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
+  \<open>\<T>_solver_sound \<T>_solver N \<longleftrightarrow> (\<forall>Ms \<eta>. consistent_interp (set Ms)
          \<longrightarrow> atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)
-         \<longrightarrow> (case \<T>_solver Ms of
-               None \<Rightarrow> (atm_of ` set Ms = atms_of_mm (clss_of N) \<longrightarrow> set Ms \<Turnstile>\<^sub>\<T> P)
-             | Some \<eta> \<Rightarrow> set \<eta> \<subseteq> set Ms
-                        \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P)
-                        \<and> P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}))\<close>
+         \<longrightarrow> \<T>_solver Ms = Some \<eta> 
+         \<longrightarrow> set \<eta> \<subseteq> set Ms
+              \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P)
+              \<and> P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #})\<close>
 
-lemma \<T>_solver_correctI:
-  assumes none: \<open>\<And>Ms. consistent_interp (set Ms) \<Longrightarrow>
-                      atm_of ` set Ms = atms_of_mm (clss_of N) \<Longrightarrow>
-                      \<T>_solver Ms = None \<Longrightarrow> set Ms \<Turnstile>\<^sub>\<T> P\<close> and
-          some: \<open>\<And>Ms \<eta>. consistent_interp (set Ms) \<Longrightarrow>
-                      atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N) \<Longrightarrow>
-                      \<T>_solver Ms = Some \<eta> \<Longrightarrow>
-                      set \<eta> \<subseteq> set Ms \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P) \<and>
-                      P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
-  shows \<open>\<T>_solver_correct \<T>_solver N\<close>
-  unfolding \<T>_solver_correct_def
-proof (intro allI impI)
-  fix Ms
-  assume cons: \<open>consistent_interp (set Ms)\<close> and
-         atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close>
-  show \<open>case \<T>_solver Ms of
-          None \<Rightarrow> (atm_of ` set Ms = atms_of_mm (clss_of N) \<longrightarrow> set Ms \<Turnstile>\<^sub>\<T> P)
-        | Some \<eta> \<Rightarrow> set \<eta> \<subseteq> set Ms \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P) \<and>
-                   P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
-    using none[OF cons] some[OF cons atms] by (cases \<open>\<T>_solver Ms\<close>) auto
-qed
+lemma \<T>_solver_soundI: 
+  assumes \<open>\<And>Ms \<eta>. consistent_interp (set Ms)
+         \<Longrightarrow> atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)
+         \<Longrightarrow> \<T>_solver Ms = Some \<eta>
+         \<Longrightarrow> set \<eta> \<subseteq> set Ms
+              \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P)
+              \<and> P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
+  shows \<open>\<T>_solver_sound \<T>_solver N\<close>
+  using assms by (auto simp: \<T>_solver_sound_def)
 
-lemma \<T>_solver_correctD1:
-  assumes \<open>\<T>_solver_correct \<T>_solver N\<close> and
+lemma \<T>_solver_soundD:
+  assumes \<open>\<T>_solver_sound \<T>_solver N\<close> and
+          \<open>consistent_interp (set Ms)\<close> and
+          \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> and
+          \<open>\<T>_solver Ms = Some \<eta>\<close>
+  shows \<open>set \<eta> \<subseteq> set Ms \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P) \<and> P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
+  using assms by (auto simp: \<T>_solver_sound_def split: option.splits)
+
+definition \<T>_solver_complete :: \<open>'v solver\<^sub>\<T> \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
+  \<open>\<T>_solver_complete \<T>_solver N \<longleftrightarrow> (\<forall>Ms. consistent_interp (set Ms)
+         \<longrightarrow> atm_of ` set Ms = atms_of_mm (clss_of N)
+         \<longrightarrow> \<T>_solver Ms = None
+         \<longrightarrow> set Ms \<Turnstile>\<^sub>\<T> P)\<close>
+
+lemma \<T>_solver_completeI:
+  assumes \<open>\<And>Ms. consistent_interp (set Ms)
+         \<Longrightarrow> atm_of ` set Ms = atms_of_mm (clss_of N)
+         \<Longrightarrow> \<T>_solver Ms = None
+         \<Longrightarrow> set Ms \<Turnstile>\<^sub>\<T> P\<close>
+  shows \<open>\<T>_solver_complete \<T>_solver N\<close>
+  using assms by (auto simp: \<T>_solver_complete_def)
+
+lemma \<T>_solver_completeD:
+  assumes \<open>\<T>_solver_complete \<T>_solver N\<close> and
           \<open>consistent_interp (set Ms)\<close> and
           \<open>atm_of ` set Ms = atms_of_mm (clss_of N)\<close> and
           \<open>\<T>_solver Ms = None\<close>
   shows \<open>set Ms \<Turnstile>\<^sub>\<T> P\<close>
-  using assms by (auto simp only: \<T>_solver_correct_def split: option.splits, blast)
+  using assms by (auto simp only: \<T>_solver_complete_def split: option.splits)
 
-lemma \<T>_solver_correctD2:
+definition \<T>_solver_correct :: \<open>'v solver\<^sub>\<T> \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
+  \<open>\<T>_solver_correct \<T>_solver N \<longleftrightarrow> ((\<T>_solver_sound \<T>_solver N) \<and> (\<T>_solver_complete \<T>_solver N))\<close>
+
+lemma \<T>_solver_correctI:
+  assumes \<open>\<T>_solver_sound \<T>_solver N\<close> and
+          \<open>\<T>_solver_complete \<T>_solver N\<close>
+        shows \<open>\<T>_solver_correct \<T>_solver N\<close>
+  using assms by (auto simp: \<T>_solver_correct_def)
+
+lemma \<T>_solver_correct_sound:
+  assumes \<open>\<T>_solver_correct \<T>_solver N\<close>
+  shows \<open>\<T>_solver_sound \<T>_solver N\<close>
+  using assms by (auto simp: \<T>_solver_correct_def)
+
+lemma \<T>_solver_correctD1:
   assumes \<open>\<T>_solver_correct \<T>_solver N\<close> and
           \<open>consistent_interp (set Ms)\<close> and
           \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of N)\<close> and
           \<open>\<T>_solver Ms = Some \<eta>\<close>
   shows \<open>set \<eta> \<subseteq> set Ms \<and> \<not> (set \<eta> \<Turnstile>\<^sub>\<T> P) \<and> P \<Turnstile>\<^sub>\<T>\<^sub>s {# mset (remdups (map uminus \<eta>)) #}\<close>
-  using assms \<T>_solver_correct_def by fastforce
+  using assms \<T>_solver_correct_sound by (auto simp: \<T>_solver_sound_def split: option.splits)
+
+lemma \<T>_solver_correct_complete:
+  assumes \<open>\<T>_solver_correct \<T>_solver N\<close>
+  shows \<open>\<T>_solver_complete \<T>_solver N\<close>
+  using assms by (auto simp: \<T>_solver_correct_def)
+
+lemma \<T>_solver_correctD2:
+  assumes \<open>\<T>_solver_correct \<T>_solver N\<close> and
+          \<open>consistent_interp (set Ms)\<close> and
+          \<open>atm_of ` set Ms = atms_of_mm (clss_of N)\<close> and
+          \<open>\<T>_solver Ms = None\<close>
+  shows \<open>set Ms \<Turnstile>\<^sub>\<T> P\<close>
+  using assms \<T>_solver_correct_complete 
+  by (auto simp only: \<T>_solver_complete_def split: option.splits)
 
 end
 

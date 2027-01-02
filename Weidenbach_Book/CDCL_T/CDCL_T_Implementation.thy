@@ -187,7 +187,6 @@ sublocale conflict_driven_clause_learning\<^sub>\<T>
 declare state_simp[simp del]
 
 (*Conflict clause test*)
-(*  have postulate: \<open>all_decomposition_implies_m (clss_of N + simple_clss_theory (clss_of N)) (get_all_ann_decomposition M)\<close> *)
 definition conflict_clause_correct :: \<open>'v conflict_clause_selector \<Rightarrow> 'v literal list list \<Rightarrow> bool\<close> where
   \<open>conflict_clause_correct conflict_of N
       \<longleftrightarrow> (\<forall>M \<eta>. consistent_interp (set (map lit_of M)) 
@@ -200,7 +199,7 @@ definition conflict_clause_correct :: \<open>'v conflict_clause_selector \<Right
               \<and> M \<Turnstile>as CNot (mset (conflict_of M \<eta>))))\<close>
 
 lemma conflict_clause_correctI:
-  assumes A: \<open>\<And>M \<eta>. consistent_interp (set (map lit_of M))
+  assumes  \<open>\<And>M \<eta>. consistent_interp (set (map lit_of M))
            \<Longrightarrow> atm_of ` (set (map lit_of M)) \<subseteq> atms_of_mm (clss_of N)
            \<Longrightarrow> all_decomposition_implies_m (clss_of N + simple_clss_theory (clss_of N)) (get_all_ann_decomposition M)
            \<Longrightarrow> set \<eta> \<subseteq> set (map lit_of M)
@@ -219,7 +218,7 @@ lemma conflict_clause_correctI:
          tent: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#mset (remdups (map uminus \<eta>))#}\<close>
   then show \<open>mset (conflict_of M \<eta>) \<in># simple_clss_theory_mod_N (clss_of N) 
               \<and> M \<Turnstile>as CNot (mset (conflict_of M \<eta>))\<close>
-    using A[OF cons atms decomp sub inc tent] by auto
+    using assms by auto
 qed
 
 lemma conflict_clause_correctD:
@@ -614,7 +613,7 @@ proof (cases S; cases \<open>raw_conflicting S\<close>, goal_cases)
       using \<open>cdcl\<^sub>W_restart_mset.no_strange_atm (abs_state (toS S))\<close> init' no_strange_atm_decomp(4) 
             no_strange_atm_no_strange_atm trail_trail by auto 
     have sub: \<open>set \<eta> \<subseteq> (lits_of_l M)\<close> and inc: \<open>\<not> set \<eta> \<Turnstile>\<^sub>\<T> P\<close> and tent:\<open>P \<Turnstile>\<^sub>\<T>\<^sub>s ?mD\<close>
-      using Some \<T>_solver_correctD2[OF solver] atms cons init set_lit_of_is_lits_of_l
+      using Some \<T>_solver_correctD1[OF solver] atms cons init set_lit_of_is_lits_of_l
       by blast+ 
     then have sub': \<open>set \<eta> \<subseteq> set (map lit_of M)\<close>
       using set_lit_of_is_lits_of_l by auto
@@ -855,7 +854,7 @@ proof
         then have total: \<open>atm_of ` set (map lit_of (raw_trail S)) = atms_of_mm (mset (map mset (raw_init_clss S)))\<close>
           using atms_trail by auto 
         have tcons: \<open>set (map lit_of (raw_trail S)) \<Turnstile>\<^sub>\<T> P\<close>
-          by (rule \<T>_solver_correctD1[OF solver cons total none])
+          by (rule \<T>_solver_correctD2[OF solver cons total none])
 
         (*No conflict provides us with the satisfaction of N*)
         let ?raw_clss = \<open>raw_init_clss S @ raw_learned_clss S\<close>
@@ -1106,10 +1105,20 @@ lemma atms_of_mm_clss_of_remdups:
   \<open>atms_of_mm (clss_of (map remdups N)) = atms_of_mm (clss_of N)\<close>
   by (auto simp: atms_of_ms_def atms_of_def)
 
+lemma \<T>_solver_sound_remdups:
+  assumes \<open>\<T>_solver_sound \<T>_solver N\<close>
+  shows \<open>\<T>_solver_sound \<T>_solver (map remdups N)\<close>
+  using assms unfolding \<T>_solver_sound_def atms_of_mm_clss_of_remdups by auto
+
+lemma \<T>_solver_complete_remdups:
+  assumes \<open>\<T>_solver_complete \<T>_solver N\<close>
+  shows \<open>\<T>_solver_complete \<T>_solver (map remdups N)\<close>
+  using assms unfolding \<T>_solver_complete_def atms_of_mm_clss_of_remdups by auto
+
 lemma \<T>_solver_correct_remdups:
   assumes \<open>\<T>_solver_correct \<T>_solver N\<close>
   shows \<open>\<T>_solver_correct \<T>_solver (map remdups N)\<close>
-  using assms unfolding \<T>_solver_correct_def atms_of_mm_clss_of_remdups by auto
+  using assms by (auto simp: \<T>_solver_complete_remdups \<T>_solver_correct_def \<T>_solver_sound_remdups)
 
 corollary run_cdcl\<^sub>\<T>_partial_correct:
   assumes run: \<open>run_cdcl\<^sub>\<T>_partial \<T>_solver N = S'\<close> and

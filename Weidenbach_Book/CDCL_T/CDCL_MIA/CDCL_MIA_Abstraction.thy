@@ -2,6 +2,13 @@ theory CDCL_MIA_Abstraction
   imports CDCL_MIA_Preprocessing CDCL_T.Theory_Abstraction
 begin
 
+text 
+\<open>
+  This file provides a concrete example propositional abstraction. It's very inefficient
+  and the most basic thing that came to my mind but it shows how we can abstract all our
+  MIA atoms with nats.
+\<close>
+
 subsection \<open>Renamings\<close>
 
 definition atm_table :: \<open>'v literal list list \<Rightarrow> 'v list\<close> where
@@ -49,7 +56,7 @@ lemma inj_on_abstract:
   assumes \<open>(N', atms) = abstract N\<close>
   shows \<open>inj_on (nth atms) (atms_of_mm (clss_of N'))\<close>
   using assms unfolding abstract_def using list_abs.inj_on_abstract[of N N]
-  by (auto simp: Let_def atm_table_atms_of) 
+  by (auto simp: Let_def atm_table_atms_of)
 
 subsection \<open>The \<T>_solver\<close>
 
@@ -77,7 +84,7 @@ lemma mia_\<T>_solver_abs_sound:
 proof -
   have \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and 
        \<open>\<forall>L\<in>set (map (map_literal \<phi>) Ms). mia_holds_lit (of_rat_val v) \<beta> L\<close>
-    using mia_\<T>_solver_sound[of c II \<open>(map (map_literal \<phi>) Ms)\<close> v \<beta>] some cons no_EQ 
+    using mia_\<T>_solver_some[of c II \<open>(map (map_literal \<phi>) Ms)\<close> v \<beta>] some cons no_EQ 
     by (auto simp: mia_\<T>_solver_abs_def)
   then show \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and
             \<open>\<forall>L \<in> set Ms. mia_holds_lit (of_rat_val v) \<beta> (map_literal \<phi> L)\<close>
@@ -90,7 +97,7 @@ lemma mia_\<T>_solver_abs_complete:
   shows \<open>\<not> mia_abs.abs.consistency (int_vars_set II) \<phi> (set Ms)\<close>
 proof -
   have \<open>\<not> mia_theory_consistency (set (map (map_literal \<phi>) Ms)) (int_vars_set II)\<close>
-    using mia_\<T>_solver_complete[of c II \<open>map (map_literal \<phi>) Ms\<close>] none no_EQ
+    using mia_\<T>_solver_none[of c II \<open>map (map_literal \<phi>) Ms\<close>] none no_EQ
     by (auto simp: mia_\<T>_solver_abs_def)
   then show ?thesis
     by (simp add: mia_abs.abs_consistency_iff)

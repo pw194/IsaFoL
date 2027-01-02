@@ -86,7 +86,7 @@ proof -
       using no_EQ_preprocess_trail[of Ms] atms using I_def N_def by auto 
   have holds: \<open>\<forall>L \<in> set Ms. mia_holds_lit (of_rat_val v) \<beta> L\<close> and
        integral: \<open>wf_integral (of_rat_val v) I\<close>
-    using mia_\<T>_solver_sound[OF vals[symmetric] cons no_EQ] I_def by auto
+    using mia_\<T>_solver_some[OF vals[symmetric] cons no_EQ] I_def by auto
   then have 1: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, set Is)\<close>
     using I_def II_def by auto
   have solver: \<open>mia_\<T>_solver_correct I (mia_\<T>_solver\<^sub>C c II) N\<close>
@@ -155,7 +155,7 @@ proof
       using cdcl_mia.run_cdcl\<^sub>\<T>_partial_correct[OF run] solver I_def by fastforce 
     have \<open>lits_of_l (trail (toS (M, N', U, E))) = set Ms\<close>
       by (simp add: Ms_def lits_of_def cdcl\<^sub>W_restart_mset_state image_image)
-    then show ?thesis using mia_\<T>_solver_complete[OF vals no_EQ]
+    then show ?thesis using mia_\<T>_solver_none[OF vals no_EQ]
       using H I_def by auto
   qed
 qed

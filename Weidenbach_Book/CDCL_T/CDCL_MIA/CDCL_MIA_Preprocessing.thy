@@ -354,7 +354,7 @@ lemma holds_bool_lit_from_list:
   by (cases L) (auto simp: bool_val_def consistent_interp_def is_arith_lit_def is_arith_atom_def 
                 split: mia_atom.splits)
 
-lemma mia_\<T>_solver_sound:
+lemma mia_\<T>_solver_some:
   assumes some: \<open>mia_\<T>_solver c II Ms = Some (v, \<beta>)\<close> and
           cons: \<open>consistent_interp (set Ms)\<close> and
          no_EQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
@@ -374,7 +374,7 @@ proof -
     using arith holds_bool_lit_from_list[OF cons] bv by auto
 qed
 
-lemma mia_\<T>_solver_complete:
+lemma mia_\<T>_solver_none:
   assumes none: \<open>mia_\<T>_solver c II Ms = None\<close> and 
          no_EQ: \<open>\<forall>L \<in> set Ms. \<not> is_EQ_lit L\<close>
   shows \<open>\<not> mia_theory_consistency (set Ms) (int_vars_set II)\<close>
@@ -391,22 +391,9 @@ proof
      using mixed_cs_solver_unsat(2)[OF none'] by auto
 qed
 
-lemma mia_solver_correct: \<open>mia_\<T>_solver_correct (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) (preprocess_formula (int_vars_set II) F)\<close>
-proof (intro mia_\<T>_solver_correctI)
-  fix Ms
-  assume cons: \<open>consistent_interp (set Ms)\<close> and 
-         atms: \<open>atm_of ` set Ms = atms_of_mm (clss_of (preprocess_formula (int_vars_set II) F))\<close> and
-         none: \<open>mia_\<T>_solver\<^sub>C c II Ms = None\<close>
-  then obtain v \<beta> where some: \<open>mia_\<T>_solver c II Ms = Some (v, \<beta>)\<close>
-    using none unfolding mia_\<T>_solver\<^sub>C_def
-    by (metis is_none_code(1) option.distinct(1) option.exhaust prod.exhaust) 
-  then have integral: \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and
-                 all: \<open>\<forall>L \<in> set Ms. mia_holds_lit (of_rat_val v) \<beta> L\<close>
-  using mia_\<T>_solver_sound[OF some cons] no_EQ_preprocess_trail[of Ms II F] atms by auto
-  show \<open>mia_theory_consistency (set Ms) (int_vars_set II)\<close>
-    using integral all mia_consistency_iff[of \<open>set Ms\<close> \<open>int_vars_set II\<close>] by auto 
-next
-fix Ms \<eta>
+lemma mia_\<T>_solver_sound: \<open>mia.\<T>_solver_sound (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) (preprocess_formula (int_vars_set II) F)\<close>
+proof (intro mia.\<T>_solver_soundI)
+  fix Ms \<eta>
   assume cons: \<open>consistent_interp (set Ms)\<close> and
          atms: \<open>atm_of ` set Ms \<subseteq> atms_of_mm (clss_of (preprocess_formula (int_vars_set II) F))\<close> and
          some\<^sub>C: \<open>mia_\<T>_solver\<^sub>C c II Ms = Some \<eta>\<close>
@@ -418,12 +405,31 @@ fix Ms \<eta>
   then have sub: \<open>set \<eta> \<subseteq> set Ms\<close> (is \<open>?A\<close>)
     using none some\<^sub>C unfolding mia_\<T>_solver\<^sub>C_def by auto 
   have inc: \<open>\<not> mia_theory_consistency (set \<eta>) (int_vars_set II)\<close> (is \<open>?B\<close>)
-    using mia_\<T>_solver_complete[OF none'] no_EQ_preprocess_trail[of Ms II F]
+    using mia_\<T>_solver_none[OF none'] no_EQ_preprocess_trail[of Ms II F]
           atms some\<^sub>C constraint_list_of_filter_arith[of \<eta>] sub by auto 
   have tent: \<open>mia_theory_entails (int_vars_set II) {#mset (remdups (map uminus \<eta>))#}\<close> (is \<open>?C\<close>)
     using mia.theory_inconsistent_negation_valid[OF inc] by auto 
   show \<open>?A \<and> ?B \<and> ?C\<close>
     using sub inc tent by auto
 qed
+
+lemma mia_\<T>_solver_complete: \<open>mia.\<T>_solver_complete (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) (preprocess_formula (int_vars_set II) F)\<close>
+proof (intro mia.\<T>_solver_completeI)
+  fix Ms
+  assume cons: \<open>consistent_interp (set Ms)\<close> and 
+         atms: \<open>atm_of ` set Ms = atms_of_mm (clss_of (preprocess_formula (int_vars_set II) F))\<close> and
+         none: \<open>mia_\<T>_solver\<^sub>C c II Ms = None\<close>
+  then obtain v \<beta> where some: \<open>mia_\<T>_solver c II Ms = Some (v, \<beta>)\<close>
+    using none unfolding mia_\<T>_solver\<^sub>C_def
+    by (metis is_none_code(1) option.distinct(1) option.exhaust prod.exhaust) 
+  then have integral: \<open>wf_integral (of_rat_val v) (int_vars_set II)\<close> and
+                 all: \<open>\<forall>L \<in> set Ms. mia_holds_lit (of_rat_val v) \<beta> L\<close>
+  using mia_\<T>_solver_some[OF some cons] no_EQ_preprocess_trail[of Ms II F] atms by auto
+  show \<open>mia_theory_consistency (set Ms) (int_vars_set II)\<close>
+    using integral all mia_consistency_iff[of \<open>set Ms\<close> \<open>int_vars_set II\<close>] by auto 
+qed
+
+lemma mia_solver_correct: \<open>mia_\<T>_solver_correct (int_vars_set II) (mia_\<T>_solver\<^sub>C c II) (preprocess_formula (int_vars_set II) F)\<close>
+  using mia_\<T>_solver_sound mia_\<T>_solver_complete by (intro mia_\<T>_solver_correctI)
 
 end

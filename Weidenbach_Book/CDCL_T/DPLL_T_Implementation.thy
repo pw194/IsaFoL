@@ -113,7 +113,7 @@ proof -
           using atms_of_mm_state\<^sub>\<T>_clauses_equals calculation(1) state\<^sub>\<T>_trail_equals_state
           by (metis case_prod_conv dpll\<^sub>W_all_inv_dest(2) set_lit_of_is_lits_of_l snd_eqD) 
         then show ?thesis
-          using Some \<T>_solver_correctD2[OF solver cons] theory_conflict_subset[OF cons fin]
+          using Some \<T>_solver_correctD1[OF solver cons] theory_conflict_subset[OF cons fin]
           using calculation(1) by (metis set_lit_of_is_lits_of_l) 
       qed
       ultimately show ?thesis using dpll\<^sub>\<T>.backtrack\<^sub>\<T>
@@ -224,7 +224,7 @@ proof -
     proof (cases \<open>\<T>_solver (map lit_of Ms)\<close>)
       case None
       have \<open>lits_of_l Ms \<Turnstile>\<^sub>\<T> P\<close>
-        using \<T>_solver_correctD1[OF solver ms_cons total[folded set_lit_of_is_lits_of_l] None]
+        using \<T>_solver_correctD2[OF solver ms_cons total[folded set_lit_of_is_lits_of_l] None]
         by (simp add: lits_of_def) 
       then show ?thesis
         using A1 tr by (auto simp: conclusive_dpll\<^sub>\<T>_state_def)
@@ -233,7 +233,7 @@ proof -
       have no_dec: \<open>\<forall>L \<in> set Ms. \<not> is_decided L\<close>
         using do_dpll\<^sub>\<T>_step_stuck_no_decision[OF stuck stepW Some] .
       have incons: \<open>\<not> lits_of_l Ms \<Turnstile>\<^sub>\<T> P\<close>
-        using \<T>_solver_correctD2[OF solver ms_cons ms_atms Some] theory_conflict_subset cons
+        using \<T>_solver_correctD1[OF solver ms_cons ms_atms Some] theory_conflict_subset cons
         by (auto simp: lits_of_def)
       obtain C where cnot: \<open>Ms \<Turnstile>as CNot C\<close> and
                      valid: \<open>P \<Turnstile>\<^sub>\<T>\<^sub>s {#C#}\<close> and

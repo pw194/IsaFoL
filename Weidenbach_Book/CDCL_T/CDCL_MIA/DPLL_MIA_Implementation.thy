@@ -64,7 +64,7 @@ proof -
     using no_EQ_preprocess_trail[of Ms] atms using I_def N_def by auto 
   have holds: \<open>\<forall>L \<in> set Ms. mia_holds_lit (of_rat_val v) \<beta> L\<close> and
        integral: \<open>wf_integral (of_rat_val v) I\<close>
-    using mia_\<T>_solver_sound[OF _ cons no_EQ, of c II v] model by (auto simp add: I_def)
+    using mia_\<T>_solver_some[OF _ cons no_EQ, of c II v] model by (auto simp add: I_def)
   then have 1: \<open>of_rat_val v \<Turnstile>\<^sub>r\<^sub>m\<^sub>c\<^sub>s ({}, set Is)\<close>
     using I_def II_def by auto
   have \<open>holds_cnf (of_rat_val v) \<beta> N\<close>
@@ -122,7 +122,7 @@ proof -
     next
       assume \<open>mia_\<T>_solver c II Ms = None\<close>
       then have \<open>\<not> mia_theory_consistency (set Ms) (int_vars_set II)\<close>
-        using mia_\<T>_solver_complete[of c II Ms] no_EQ by auto
+        using mia_\<T>_solver_none[of c II Ms] no_EQ by auto
       then show ?thesis
         using model Ms_def I_def by (metis set_lit_of_is_lits_of_l) 
     qed
